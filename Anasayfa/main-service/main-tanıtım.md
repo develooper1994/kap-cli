@@ -10,14 +10,13 @@ Bu servis, ana sayfada gösterilen "Son Bildirimler" akışını besler. Finansa
 
 ## DataRaw (İstek Gövdesi) Parametreleri
 
-İsteğin içeriğinde gönderilen parametreler, sunucudan dönen veriyi filtrelemek ve sayfalamak için kullanılır. Genellikle şu yapıdadır:
+Ana sayfanın şirket bildirimlerinde doğrulanan gövde şu alanları içerir.
 
-- **disclosureClass:** Bildirim sınıfını filtreler (Örn: FR - Finansal Rapor, ODA - Özel Durum Açıklaması). Boş bırakılırsa tüm sınıfları getirir.
-- **fromDate / toDate:** Belirli bir tarih aralığındaki bildirimleri sorgulamak için kullanılır (Format: YYYY-MM-DD).
-- **market:** Belirli bir pazar türüne (Örn: Yıldız Pazar, Ana Pazar) göre filtreleme yapar.
-- **isSearch:** Bir arama işlemi olup olmadığını belirten boolean değerdir.
-- **count:** Tek seferde kaç adet bildirimin döneceğini belirler.
-- **disclosureTypes:** Spesifik bildirim tiplerini içeren bir dizidir.
+- `fromDate` ve `toDate` gün, ay ve dört haneli yılı noktayla ayırır. Örnek değer `04.05.2026`.
+- `disclosureTypes` bildirim türü kodlarını, `memberTypes` şirket türü kodlarını içerir.
+- `mkkMemberOid` seçilen şirketin kimliğidir. Kaydedilmiş fon örneğinde `memberTypes` yerine `fundTypes` gönderilir.
+
+[Tam şirket isteği](main-sirket-bildirimleri.md) · [Tam fon isteği](main-fon-bildirimleri.md) · [Doğrulama sonuçları](../../PILOT.md)
 
 ## Teknik Analiz
 
@@ -27,7 +26,6 @@ Bu servis, ana sayfada gösterilen "Son Bildirimler" akışını besler. Finansa
 
 ## Kritik Not
 
-- Bu istekte Content-Length değeri mevcut ancak gönderilen payload (DataRaw) tam metni paylaşılmamış. Eğer özel bir filtreleme yapıyorsanız, bu JSON gövdesi içindeki disclosureClass veya companyOid gibi alanlar sonuç setini doğrudan etkiler.
 - Ayrıca Bu istek sonucunda gerçekten çok büyük cevap gelebiliyor! 10MB json dosya geldiğini ve editorun çöktüğünü gördüm.
 - İstek javascript kodunda belli aralıklarla tetikleniyor ve sürekli büyüyor.
 
@@ -37,7 +35,7 @@ Bu servis, ana sayfada gösterilen "Son Bildirimler" akışını besler. Finansa
 
 Tüm parametreler aynı anda kullanılmaz!
 
-#### Zaman(DD.MM.YY)
+#### Zaman (DD.MM.YYYY)
 
 - Arayüzde görünen: Bugün, Dün, "Son 15 Gün", "Tarih aralığı Seç":
 - fromDate ve toDate tarihlerini belirtir. Bugün ve Dün seçimlerinde fromDate ve toDate aynı olacaktır.Bugün ise bugünün tarihi, dün ise dünün tarihi yazılır.
@@ -63,5 +61,5 @@ Bu yüzden https://www.kap.org.tr/tr/api/member/filter/{Sorgu Metni} servisini d
 
 #### Fon Tipi(fundTypes)
 
-- Arayüzde Görünen: Bireysel Yatırım Fonları(BYF), Yatırım Fonları(YF), Emeklilik Yatırım Fonları(EYF), OKS Emeklilik Yatırım Fonları(OKS), Yabancı Yatırım Fonları(YYF), Varlık Finansman Fonları(VFF), Konut Finansmanı Fonları(KFF), Gayrimenkul Yatırım Fonları(GMF), Firişim Sermayesi Fonları(GSF), Proje Finansmanı Fonları(PFF)
+- Arayüzde Görünen: Borsa Yatırım Fonları(BYF), Yatırım Fonları(YF), Emeklilik Yatırım Fonları(EYF), OKS Emeklilik Yatırım Fonları(OKS), Yabancı Yatırım Fonları(YYF), Varlık Finansman Fonları(VFF), Konut Finansmanı Fonları(KFF), Gayrimenkul Yatırım Fonları(GMF), Firişim Sermayesi Fonları(GSF), Proje Finansmanı Fonları(PFF)
 - Fon Bildirimleri dışında kullanılmaz.
