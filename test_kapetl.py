@@ -279,6 +279,11 @@ class RecordingClient:
         self.requests += 1
         return "application/zip", self.routes.get(path, b"")
 
+    def get_text(self, path):
+        self.calls.append((path, None))
+        self.requests += 1
+        return self.routes.get(path, "")
+
     def download(self, path, destination, payload=None):
         self.calls.append((path, destination))
         self.requests += 1

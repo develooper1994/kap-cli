@@ -4,9 +4,10 @@ import json
 import shutil
 import time
 from http.client import HTTPException
+from http.cookiejar import CookieJar
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
-from urllib.request import Request, urlopen
+from urllib.request import HTTPCookieProcessor, Request, build_opener
 
 from . import __version__
 
@@ -25,12 +26,17 @@ TC_ARRAY = 0x75
 BYTE_ARRAY_CLASS = "[B"
 
 
+WAF_HINT = ("The site may be limiting automated requests (WAF / bot protection). "
+            "Stop for a while, raise --interval (e.g. 2), and do not run jobs in parallel.")
+
+
 class KapError(Exception):
     """A KAP request failed or returned an unusable response."""
 
-    def __init__(self, message, status=None):
+    def __init__(self, message, status=None, blocked=False):
         super().__init__(message)
         self.status = status
+        self.blocked = blocked  # rate limited or refused by the site's protection
 
 
 def segment(value):
@@ -89,7 +95,7 @@ class KapClient:
     RETRY_STATUSES = {429, 502, 503, 504}
 
     def __init__(self, lang="tr", base_url=BASE_URL, min_interval=0.5,
-                 retries=3, timeout=60, opener=urlopen, sleep=time.sleep):
+                 retries=3, timeout=60, opener=None, sleep=time.sleep):
         if lang not in ("tr", "en"):
             raise ValueError("lang must be 'tr' or 'en'")
         self.lang = lang
@@ -97,7 +103,10 @@ class KapClient:
         self.min_interval = min_interval
         self.retries = retries
         self.timeout = timeout
-        self._opener = opener
+        # Keep cookies like a browser does: the site sets load balancer and
+        # bot-protection cookies, and dropping them makes requests look odd.
+        self.cookies = CookieJar()
+        self._opener = opener or build_opener(HTTPCookieProcessor(self.cookies)).open
         self._sleep = sleep
         self._last = 0.0
         self.requests = 0
@@ -108,7 +117,10 @@ class KapClient:
             self._sleep(seconds)
 
     def url(self, path):
-        return f"{self.base_url}/{self.lang}/{path.lstrip('/')}"
+        """'api/...' is under the language prefix; '/_next/...' is a site path."""
+        if path.startswith("/"):
+            return f"{self.base_url}{path}"
+        return f"{self.base_url}/{self.lang}/{path}"
 
     def _pace(self):
         wait = self.min_interval - (time.monotonic() - self._last)
@@ -135,7 +147,10 @@ class KapClient:
                     attempt += 1
                     self._sleep(self._backoff(error, attempt))
                     continue
-                raise KapError(f"KAP returned HTTP {error.code} for {path}.", error.code) from error
+                blocked = error.code in (403, 429)
+                message = f"KAP returned HTTP {error.code} for {path}."
+                raise KapError(f"{message} {WAF_HINT}" if blocked else message, error.code,
+                               blocked) from error
             except (URLError, HTTPException, OSError) as error:
                 if attempt < self.retries:
                     attempt += 1
@@ -164,6 +179,9 @@ class KapClient:
     def get_json(self, path, payload=None):
         content_type, content = self.get_bytes(path, payload, "application/json")
         if content_type != "application/json":
+            if content_type == "text/html":  # a challenge or block page instead of data
+                raise KapError(f"KAP returned an HTML page instead of JSON for {path}. "
+                               f"{WAF_HINT}", blocked=True)
             raise KapError(f"KAP returned {content_type} instead of JSON for {path}.")
         try:
             return json.loads(content)

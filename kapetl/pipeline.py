@@ -65,7 +65,7 @@ class Pipeline:
     def _reference(self, member_types, fund_types):
         total = 0
         for member_type in member_types:
-            for state in ("A", "P"):
+            for state in ("P", "A"):  # active last, so it wins ties
                 rows = api.company_items(self.client, member_type, state)
                 total += self.store.upsert_companies(rows, member_type, state)
         for fund_type in fund_types:
@@ -82,6 +82,11 @@ class Pipeline:
                 self.log(f"reference: {kind} list is not an XLSX file; skipped")
                 continue
             total += self.store.replace_groups(kind, parse.parse_group_list(content))
+        try:
+            total += self.store.replace_sector_tree(
+                parse.parse_sector_tree(api.sector_page(self.client)))
+        except KapError as error:
+            self.log(f"reference: sector tree skipped: {error}")
         for company in (True, False):
             total += self.store.upsert_subjects(
                 api.disclosure_subjects(self.client, "ALL", company), company)
@@ -301,8 +306,8 @@ class Pipeline:
             try:
                 loaded += self._statements_company(member_oid, year, int(period), False)
             except KapError as error:
-                if error.status == 429:
-                    self.log("statements: KAP is rate limiting; stopped here. "
+                if error.blocked:
+                    self.log("statements: KAP is limiting requests; stopped here. "
                              "Run the same command later to continue.")
                     break
                 self.log(f"statements: {member_oid} {year}/{period} skipped: {error}")
@@ -396,6 +401,12 @@ class Pipeline:
         """Create or extend an offline database. Safe to stop and run again:
         finished market archives and covered disclosure dates are skipped."""
         since = _date(since)
+        periods_to_load = sum(1 for y in years for p in periods
+                              if _period_end(y, p) <= self.today)
+        days = (self.today - since).days + 1
+        self.log(f"build: about {days // 91 + 1} disclosure requests per stream, up to "
+                 f"{periods_to_load} market archives (~25 MB each) and ~50 reference requests. "
+                 f"Requests are paced; interrupt any time and run again to resume.")
         summary = {"reference": self.reference_if_stale() if not force else self.reference()}
         summary["disclosures"] = 0
         for name in ("companies", "funds") if funds else ("companies",):

@@ -383,6 +383,46 @@ def parse_group_list(content):
     return members
 
 
+def parse_sector_tree(text):
+    """Main sectors and their sub-sectors from the /tr/Sektorler page.
+
+    The page embeds ``"sectorTitles":[{"mainSector": ..., "normalSector": [...]}]``
+    in its server-rendered payload, escaped inside a JS string. Returns
+    (main_sector, sub_sector or None) pairs in page order.
+    """
+    import json
+    marker = text.find("sectorTitles")
+    start = text.find("[", marker) if marker >= 0 else -1
+    if start < 0:
+        return []
+    depth, end = 0, None
+    for position in range(start, len(text)):
+        if text[position] == "[":
+            depth += 1
+        elif text[position] == "]":
+            depth -= 1
+            if depth == 0:
+                end = position + 1
+                break
+    if end is None:
+        return []
+    chunk = text[start:end]
+    if '\\"' in chunk:
+        chunk = chunk.replace('\\\\', '\\').replace('\\"', '"')
+    try:
+        entries = json.loads(chunk)
+    except ValueError:
+        return []
+    pairs = []
+    for entry in entries:
+        main = entry.get("mainSector") if isinstance(entry, dict) else None
+        if not main:
+            continue
+        pairs.append((main, None))
+        pairs.extend((main, sector) for sector in entry.get("normalSector") or [])
+    return pairs
+
+
 _SEARCH_COUNT = re.compile(r"için ([\d.]+) adet sonuç|([\d.,]+) results? (?:found|for)")
 _SEARCH_LINK = re.compile(r'\\"href\\":\\"(/(?:tr|en)/[^"\\]+)\\"')
 

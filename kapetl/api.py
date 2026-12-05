@@ -299,6 +299,11 @@ def group_list_export(client, kind):
     return client.get_bytes(f"api/company/{kind}/excel")
 
 
+def sector_page(client):
+    """Sectors page HTML; holds the main sector / sub-sector tree."""
+    return client.get_text("Sektorler")
+
+
 def fund_list_export(client, fund_type="BYF", state="Y", fmt="excel"):
     return client.get_bytes(f"api/fund/generic/{fmt}/{fund_type}/{state}")
 

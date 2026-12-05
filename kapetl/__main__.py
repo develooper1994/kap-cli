@@ -83,6 +83,7 @@ def _selection_args(parser, help_suffix=""):
     parser.add_argument("--index", help='index name, e.g. "BIST 30"')
     parser.add_argument("--sector", help='sector name, e.g. "İmalat"')
     parser.add_argument("--market", help='market name, e.g. "Yıldız Pazar"')
+    parser.add_argument("--listing", help="işlem gören (traded) or işlem görmeyen (not traded)")
 
 
 def build_parser():
@@ -203,6 +204,11 @@ def build_parser():
     p.add_argument("--days", type=int, default=30)
     _format_arg(p)
 
+    p = sub.add_parser("check", help="verify that the KAP calls still work (site changes)")
+    p.add_argument("--bundle", action="store_true",
+                   help="also compare API paths in the site's scripts with api-reference.json")
+    _format_arg(p)
+
     p = sub.add_parser("sql", help="read-only SQL query")
     p.add_argument("query")
     _format_arg(p, "json")
@@ -269,6 +275,18 @@ def _selected(store, args):
             if not members:
                 raise KapError(f"{group} has no known companies.")
             rows.extend(members)
+    listing = getattr(args, "listing", None)
+    if listing:
+        key = names.fold(listing).replace(" ", "")
+        wanted = "not_traded" if key in ("islemgormeyen", "nottraded", "gormeyen", "unlisted")             else "traded" if key in ("islemgoren", "traded", "goren", "listed") else None
+        if wanted is None:
+            raise KapError("--listing takes 'işlem gören' or 'işlem görmeyen'.")
+        allowed = {r["mkk_member_oid"] for r in store.query(
+            "SELECT mkk_member_oid FROM v_companies WHERE listing = ?", (wanted,))}
+        rows = [r for r in rows if r["mkk_member_oid"] in allowed] if rows else             store.query("SELECT mkk_member_oid, title, stock_code, member_type, state "
+                        "FROM v_companies WHERE listing = ?", (wanted,))
+        if not rows:
+            raise KapError("No company matches that selection.")
     if not rows:
         return None
     unique = {}
@@ -337,6 +355,13 @@ def _dispatch(args, store, pipeline):
         year = args.year or date.today().year
         months = names.years(args.month) if args.month else None  # same range syntax
         pipeline.ca([(year, m) for m in months] if months else None)
+    elif command == "check":
+        from .check import bundle_diff, contract_checks
+        results = contract_checks(pipeline.client, date.today())
+        _print_rows(results, args.format)
+        if args.bundle:
+            print(json.dumps(bundle_diff(pipeline.client), ensure_ascii=False, indent=1))
+        return 0 if all(r["status"] == "ok" for r in results) else 2
     elif command == "find":
         _print_rows(names.search_all(store, args.text, args.limit), args.format)
     elif command == "company":

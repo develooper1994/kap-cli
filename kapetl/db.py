@@ -23,9 +23,33 @@ CREATE TABLE IF NOT EXISTS companies (
     city TEXT,
     auditor TEXT,
     raw TEXT,
-    updated_at TEXT
+    updated_at TEXT,
+    shares_traded INTEGER,
+    kap_types TEXT,
+    priority INTEGER
 );
 CREATE INDEX IF NOT EXISTS companies_stock_code ON companies(stock_code);
+
+-- one row per KAP membership; a company (mkk_member_oid) can have several,
+-- e.g. a listed membership (IGS) and an older unlisted issuer one (IGMS)
+CREATE TABLE IF NOT EXISTS memberships (
+    kap_member_oid TEXT PRIMARY KEY,
+    mkk_member_oid TEXT,
+    list_type TEXT,
+    kap_member_type TEXT,
+    kap_member_state TEXT,
+    shares_traded INTEGER,
+    kap_types TEXT,
+    title TEXT,
+    stock_code TEXT
+);
+CREATE INDEX IF NOT EXISTS memberships_member ON memberships(mkk_member_oid);
+
+CREATE TABLE IF NOT EXISTS sector_tree (
+    sector TEXT PRIMARY KEY,
+    main_sector TEXT,
+    position INTEGER
+);
 
 CREATE TABLE IF NOT EXISTS funds (
     fund_oid TEXT PRIMARY KEY,
@@ -213,6 +237,21 @@ SELECT s.mkk_member_oid, s.stock_code, s.company_title, s.year, s.period, s.cons
        v.footnote, v.column_label, v.is_current, v.value
 FROM statement_values v JOIN statements s USING (statement_id);
 
+CREATE VIEW IF NOT EXISTS v_companies AS
+SELECT c.mkk_member_oid, c.stock_code, c.title, c.member_type, c.state, c.city, c.auditor,
+       c.kap_types,
+       CASE WHEN c.state = 'A' AND c.member_type = 'IGS' AND c.shares_traded = 1 THEN 'traded'
+            WHEN c.state = 'A' THEN 'not_traded' ELSE 'inactive' END AS listing,
+       (SELECT group_concat(DISTINCT COALESCE(t.main_sector, t.sector)) FROM company_groups g
+          JOIN sector_tree t ON t.sector = g.group_name
+         WHERE g.scheme = 'sectors'
+           AND instr(', ' || c.stock_code || ',', ', ' || g.stock_code || ',')) AS main_sectors,
+       (SELECT group_concat(DISTINCT g.group_name) FROM company_groups g
+          JOIN sector_tree t ON t.sector = g.group_name AND t.main_sector IS NOT NULL
+         WHERE g.scheme = 'sectors'
+           AND instr(', ' || c.stock_code || ',', ', ' || g.stock_code || ',')) AS sub_sectors
+FROM companies c;
+
 CREATE VIEW IF NOT EXISTS v_latest_statements AS
 SELECT s.* FROM statements s
 WHERE s.publish_time = (SELECT MAX(t.publish_time) FROM statements t
@@ -281,6 +320,11 @@ class Store:
     def _migrate(self):
         """Bring databases made by older versions up to the current schema."""
         columns = [r[1] for r in self.conn.execute("PRAGMA table_info(statements)")]
+        company_columns = [r[1] for r in self.conn.execute("PRAGMA table_info(companies)")]
+        for column in ("shares_traded INTEGER", "kap_types TEXT", "priority INTEGER"):
+            if company_columns and column.split()[0] not in company_columns:
+                self.conn.execute(f"ALTER TABLE companies ADD COLUMN {column}")
+        self.conn.execute("DROP VIEW IF EXISTS v_companies")
         self._relink = bool(columns) and "mkk_member_oid" not in columns
         if self._relink:
             self.conn.execute("ALTER TABLE statements ADD COLUMN mkk_member_oid TEXT")
@@ -357,18 +401,50 @@ class Store:
     # Reference data ---------------------------------------------------------
 
     def upsert_companies(self, rows, member_type, state):
+        """Store one company/items list. The same company can appear in several
+        lists (an active listed membership and old passive ones); the companies
+        row keeps the most relevant one: active, then listed (IGS), then shares
+        traded. Every membership is kept in ``memberships``."""
         stamp = now()
-        data = [(r.get("mkkMemberOid"), r.get("kapMemberOid"), r.get("kapMemberTitle"),
-                 r.get("stockCode"), member_type, state, r.get("cityName"),
-                 r.get("relatedMemberTitle"), _json(r), stamp)
-                for r in rows if r.get("mkkMemberOid")]
+        data, members = [], []
+        for r in rows:
+            oid = r.get("mkkMemberOid")
+            if not oid:
+                continue
+            kap_type = r.get("kapMemberType") or member_type
+            kap_state = r.get("kapMemberState") or state
+            traded = 1 if str(r.get("payIslemDurumu")) == "1" else 0
+            priority = (kap_state == "A") * 4 + (kap_type == "IGS") * 2 + traded
+            data.append((oid, r.get("kapMemberOid"), r.get("kapMemberTitle"), r.get("stockCode"),
+                         kap_type, kap_state, r.get("cityName"), r.get("relatedMemberTitle"),
+                         _json(r), stamp, traded, r.get("kapTypes"), priority))
+            if r.get("kapMemberOid"):
+                members.append((r["kapMemberOid"], oid, member_type, kap_type, kap_state, traded,
+                                r.get("kapTypes"), r.get("kapMemberTitle"), r.get("stockCode")))
         self.conn.executemany(
-            "INSERT INTO companies VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(mkk_member_oid) DO UPDATE SET "
+            "INSERT INTO companies(mkk_member_oid, kap_member_oid, title, stock_code, member_type, "
+            "state, city, auditor, raw, updated_at, shares_traded, kap_types, priority) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(mkk_member_oid) DO UPDATE SET "
             "kap_member_oid=excluded.kap_member_oid, title=excluded.title, "
-            "stock_code=excluded.stock_code, member_type=excluded.member_type, "
-            "state=excluded.state, city=excluded.city, auditor=excluded.auditor, "
-            "raw=excluded.raw, updated_at=excluded.updated_at", data)
+            "stock_code=COALESCE(excluded.stock_code, stock_code), "
+            "member_type=excluded.member_type, state=excluded.state, city=excluded.city, "
+            "auditor=excluded.auditor, raw=excluded.raw, updated_at=excluded.updated_at, "
+            "shares_traded=excluded.shares_traded, kap_types=excluded.kap_types, "
+            "priority=excluded.priority "
+            "WHERE excluded.priority >= COALESCE(companies.priority, -1)", data)
+        self.conn.executemany("INSERT OR REPLACE INTO memberships VALUES (?,?,?,?,?,?,?,?,?)",
+                              members)
         return len(data)
+
+    def replace_sector_tree(self, pairs):
+        """pairs: (main_sector, sector or None) in page order."""
+        if not pairs:
+            return 0
+        self.conn.execute("DELETE FROM sector_tree")
+        rows = [(sector or main, main if sector else None, position)
+                for position, (main, sector) in enumerate(pairs, 1)]
+        self.conn.executemany("INSERT OR REPLACE INTO sector_tree VALUES (?,?,?)", rows)
+        return len(rows)
 
     def upsert_funds(self, rows):
         stamp = now()
@@ -551,7 +627,8 @@ class Store:
         return [dict(zip(columns, row)) for row in cursor.fetchall()]
 
     def counts(self):
-        tables = ("companies", "funds", "company_groups", "subjects", "statement_items", "disclosures",
+        tables = ("companies", "memberships", "funds", "company_groups", "sector_tree",
+                  "subjects", "statement_items", "disclosures",
                   "disclosure_bodies", "attachments", "statements", "statement_values",
                   "item_values", "expected_filings", "ca_events")
         return {t: self.conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in tables}
