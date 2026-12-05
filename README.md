@@ -45,7 +45,7 @@ python -m kapetl --db kap.sqlite schema
 
 | Tablo | İçerik |
 | --- | --- |
-| `companies`, `funds`, `subjects`, `statement_items` | Başvuru verisi. `raw` sütunu KAP’ın tüm alanlarını JSON olarak saklar. |
+| `companies`, `funds`, `company_groups`, `subjects`, `statement_items` | Başvuru verisi; `company_groups` endeks, sektör ve pazar üyelikleridir. `raw` sütunu KAP’ın tüm alanlarını JSON olarak saklar. |
 | `disclosures` | Bildirim üst verisi, `disclosure_index` anahtarıyla. |
 | `disclosure_bodies`, `attachments`, `disclosure_search` | Bildirim metni, ekler ve FTS5 tam metin dizini. |
 | `statements`, `statement_values` | Finansal tablonun tüm satırları: tablo türü (`balance_sheet`, `income_statement`, `comprehensive_income`, `cash_flow`, `equity_changes`, `off_balance_sheet`), satır, dipnot, sütun etiketi, `is_current` ve değer. Ölçek `statements.scale` sütunundadır (ör. 1000). |
@@ -61,6 +61,8 @@ Tüm işler yeniden çalıştırılabilir (upsert). İstekler arasında varsayı
 ```
 
 İlk kurulumda geçmiş veri için `disclosures --since 2020-01-01` ve dönem dönem `statements --year 2020-2025` çalıştırın. Pazar arşivi dönem başına yaklaşık 25 MB ve 3 dakikadır.
+
+Yapay zekâ ajanları için analiz kuralları ve örnek sorgular [.claude/skills/kap-analysis/SKILL.md](.claude/skills/kap-analysis/SKILL.md) dosyasındadır (ölçek, kümülatif dönemler, düzeltmeler, sektör şablonları).
 
 ## İnceleme kayıtları
 

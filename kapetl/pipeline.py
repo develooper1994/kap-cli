@@ -68,6 +68,12 @@ class Pipeline:
                 for row in rows:
                     row.setdefault("title", founders.get(row.get("mkkMemberOid")))
                 total += self.store.upsert_funds(rows)
+        for kind in api.GROUP_LISTS:
+            content_type, content = api.group_list_export(self.client, kind)
+            if not content.startswith(b"PK"):
+                self.log(f"reference: {kind} list is not an XLSX file; skipped")
+                continue
+            total += self.store.replace_groups(kind, parse.parse_group_list(content))
         for company in (True, False):
             total += self.store.upsert_subjects(
                 api.disclosure_subjects(self.client, "ALL", company), company)

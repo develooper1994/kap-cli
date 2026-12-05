@@ -12,11 +12,10 @@ from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 
+from kapetl.client import KapError as _WrapperError
+from kapetl.client import unwrap_java_bytes
+
 KAP = "https://www.kap.org.tr/tr"
-JAVA_STREAM_MAGIC = bytes.fromhex("ac ed 00 05")
-JAVA_BYTE_ARRAY_HEADER = bytes.fromhex(
-    "ac ed 00 05 75 72 00 02 5b 42 ac f3 17 f8 06 08 54 e0 02 00 00 78 70"
-)
 
 
 class KapError(Exception):
@@ -104,17 +103,11 @@ def attachment_bytes(content_type, content):
     if content_type in {"text/html", "application/xhtml+xml", "application/json"}:
         raise KapError(f"KAP returned {content_type} instead of an attachment.")
 
-    if content.startswith(JAVA_STREAM_MAGIC):
-        # KAP may wrap file bytes in a primitive Java byte array. Only read
-        # the fixed header, the four-byte length, and the bytes it describes.
-        length_start = len(JAVA_BYTE_ARRAY_HEADER)
-        data_start = length_start + 4
-        if not content.startswith(JAVA_BYTE_ARRAY_HEADER) or len(content) < data_start:
-            raise KapError("KAP returned an unsupported attachment wrapper.")
-        length = int.from_bytes(content[length_start:data_start], "big", signed=True)
-        if length != len(content) - data_start:
-            raise KapError("KAP returned an invalid attachment length.")
-        content = content[data_start:]
+    try:
+        # KAP wraps file bytes in a serialized Java byte array.
+        content = unwrap_java_bytes(content)
+    except _WrapperError as error:
+        raise KapError(str(error).replace("file wrapper", "attachment wrapper")) from error
 
     if not content or (content_type == "application/pdf" and not content.startswith(b"%PDF-")):
         raise KapError("KAP returned invalid attachment bytes.")

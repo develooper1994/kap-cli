@@ -13,10 +13,16 @@ from . import __version__
 BASE_URL = "https://www.kap.org.tr"
 USER_AGENT = f"kap-cli/{__version__} (+https://github.com/develooper1994/kap-cli)"
 
-JAVA_STREAM_MAGIC = bytes.fromhex("ac ed 00 05")
-JAVA_BYTE_ARRAY_HEADER = bytes.fromhex(
-    "ac ed 00 05 75 72 00 02 5b 42 ac f3 17 f8 06 08 54 e0 02 00 00 78 70"
-)
+# KAP's file/download returns the file as a serialized Java ``byte[]``
+# (java.io.ObjectOutputStream) instead of raw bytes. The constants below come
+# from the Java Object Serialization Specification, chapter 6.
+STREAM_MAGIC = 0xACED
+STREAM_VERSION = 5
+TC_NULL = 0x70
+TC_CLASSDESC = 0x72
+TC_ENDBLOCKDATA = 0x78
+TC_ARRAY = 0x75
+BYTE_ARRAY_CLASS = "[B"
 
 
 class KapError(Exception):
@@ -33,17 +39,42 @@ def segment(value):
 
 
 def unwrap_java_bytes(content):
-    """Remove the Java byte-array wrapper KAP puts around some files."""
-    if not content.startswith(JAVA_STREAM_MAGIC):
+    """Return the payload of a serialized Java ``byte[]``; other content as is.
+
+    Layout: magic, version, TC_ARRAY, TC_CLASSDESC, class name ("[B"),
+    serialVersionUID (8 bytes), flags (1), field count (2), TC_ENDBLOCKDATA,
+    superclass TC_NULL, element count (4, big endian), then the bytes.
+    """
+    if len(content) < 4 or int.from_bytes(content[:2], "big") != STREAM_MAGIC:
         return content
-    length_start = len(JAVA_BYTE_ARRAY_HEADER)
-    data_start = length_start + 4
-    if not content.startswith(JAVA_BYTE_ARRAY_HEADER) or len(content) < data_start:
-        raise KapError("KAP returned an unsupported file wrapper.")
-    length = int.from_bytes(content[length_start:data_start], "big", signed=True)
-    if length != len(content) - data_start:
+    try:
+        if int.from_bytes(content[2:4], "big") != STREAM_VERSION:
+            raise ValueError("version")
+        position = 4
+        if content[position] != TC_ARRAY or content[position + 1] != TC_CLASSDESC:
+            raise ValueError("not an array")
+        position += 2
+        name_length = int.from_bytes(content[position:position + 2], "big")
+        position += 2
+        name = content[position:position + name_length].decode("utf-8")
+        position += name_length
+        if name != BYTE_ARRAY_CLASS:
+            raise ValueError(f"array of {name}")
+        position += 8 + 1  # serialVersionUID, flags
+        fields = int.from_bytes(content[position:position + 2], "big")
+        position += 2
+        if fields != 0 or content[position] != TC_ENDBLOCKDATA or content[position + 1] != TC_NULL:
+            raise ValueError("class description")
+        position += 2
+        if len(content) < position + 4:
+            raise ValueError("truncated header")
+        length = int.from_bytes(content[position:position + 4], "big", signed=True)
+        position += 4
+    except (IndexError, ValueError, UnicodeDecodeError) as error:
+        raise KapError(f"KAP returned an unsupported file wrapper ({error}).") from error
+    if length != len(content) - position:
         raise KapError("KAP returned an invalid file length.")
-    return content[data_start:]
+    return content[position:]
 
 
 class KapClient:

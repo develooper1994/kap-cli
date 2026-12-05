@@ -356,6 +356,33 @@ def parse_item_export(content, item_labels=None):
     return records
 
 
+def parse_group_list(content):
+    """Parse the indices/sectors/markets XLSX into (group, position, code, title).
+
+    The sheet is a sequence of blocks: a group name row, a header row
+    (Sıra, Kod, Unvan), then member rows, or 'Kayıt Bulunamadı' when empty.
+    Sector blocks follow the KAP sector tree in order (main sector, then its
+    sub-sectors) but the file does not mark the level.
+    """
+    rows = read_xlsx_rows(content)
+    group = None
+    members = []
+    for row in rows[1:]:
+        cells = [c.strip() for c in row]
+        filled = [c for c in cells if c]
+        if not filled:
+            continue
+        if len(filled) == 1 and len(cells[0]) and not cells[0].replace(".", "").isdigit():
+            if cells[0] not in ("Kayıt Bulunamadı", "No Records Found"):
+                group = cells[0]
+            continue
+        if cells[0] in ("Sıra", "No", "Order"):
+            continue
+        if group and len(cells) >= 3 and cells[1]:
+            members.append((group, int(float(cells[0])) if cells[0] else None, cells[1], cells[2]))
+    return members
+
+
 _SEARCH_COUNT = re.compile(r"için ([\d.]+) adet sonuç|([\d.,]+) results? (?:found|for)")
 _SEARCH_LINK = re.compile(r'\\"href\\":\\"(/(?:tr|en)/[^"\\]+)\\"')
 

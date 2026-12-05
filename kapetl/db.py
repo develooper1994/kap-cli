@@ -41,6 +41,16 @@ CREATE TABLE IF NOT EXISTS funds (
 );
 CREATE INDEX IF NOT EXISTS funds_code ON funds(code);
 
+CREATE TABLE IF NOT EXISTS company_groups (
+    scheme TEXT NOT NULL,
+    group_name TEXT NOT NULL,
+    position INTEGER,
+    stock_code TEXT NOT NULL,
+    title TEXT,
+    PRIMARY KEY (scheme, group_name, stock_code)
+);
+CREATE INDEX IF NOT EXISTS company_groups_code ON company_groups(stock_code);
+
 CREATE TABLE IF NOT EXISTS subjects (
     subject_oid TEXT NOT NULL,
     for_company INTEGER NOT NULL,
@@ -330,6 +340,13 @@ class Store:
             "raw=excluded.raw, updated_at=excluded.updated_at", data)
         return len(data)
 
+    def replace_groups(self, scheme, members):
+        """Replace one scheme's (indices, sectors, markets) membership list."""
+        self.conn.execute("DELETE FROM company_groups WHERE scheme = ?", (scheme,))
+        self.conn.executemany("INSERT OR REPLACE INTO company_groups VALUES (?,?,?,?,?)",
+                              [(scheme,) + tuple(m) for m in members])
+        return len(members)
+
     def upsert_subjects(self, rows, for_company):
         data = [(r.get("subjectOid"), int(for_company), r.get("disclosureClass"), r.get("subject"))
                 for r in rows if r.get("subjectOid")]
@@ -487,7 +504,7 @@ class Store:
         return [dict(zip(columns, row)) for row in cursor.fetchall()]
 
     def counts(self):
-        tables = ("companies", "funds", "subjects", "statement_items", "disclosures",
+        tables = ("companies", "funds", "company_groups", "subjects", "statement_items", "disclosures",
                   "disclosure_bodies", "attachments", "statements", "statement_values",
                   "item_values", "expected_filings", "ca_events")
         return {t: self.conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in tables}

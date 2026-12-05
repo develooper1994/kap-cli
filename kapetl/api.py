@@ -22,6 +22,7 @@ COMPANY_DOC_GROUPS = {
     "DEG": None, "KDP": None, "SYI": None, "UNV": None,
 }
 FUND_DOC_GROUPS = ("OTHERDUY", "YFBFDE", "YFBFDEG", "YFBFFIS", "YFBFPUE", "YFBFRODEG", "YFBFROE")
+GROUP_LISTS = ("indices", "sectors", "markets")
 MAX_LIST_DAYS = 91      # disclosure/list/main rejects longer ranges with HTTP 500
 BY_CRITERIA_CAP = 2000  # members/byCriteria and funds/byCriteria stop at this many rows
 
@@ -289,6 +290,13 @@ def full_text_search_page(client, keyword, page=1):
 
 def company_list_export(client, member_type="IGS", state="A", fmt="excel"):
     return client.get_bytes(f"api/company/generic/{fmt}/{member_type}/{state}")
+
+
+def group_list_export(client, kind):
+    """Membership lists as XLSX: kind is indices, sectors or markets."""
+    if kind not in GROUP_LISTS:
+        raise ValueError(f"kind must be one of {GROUP_LISTS}")
+    return client.get_bytes(f"api/company/{kind}/excel")
 
 
 def fund_list_export(client, fund_type="BYF", state="Y", fmt="excel"):

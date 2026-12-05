@@ -287,6 +287,11 @@ class RecordingClient:
         return len(self.routes[path])
 
 
+GROUP_XLSX = xlsx([["Endeksler Listesi"], ["BIST 30"], ["Sıra", "Kod", "Şirket Unvanı"],
+                   ["1", "ABC", "ABC A.Ş."], ["2", "DEF", "DEF A.Ş."], ["BIST BOŞ"],
+                   ["Sıra", "Kod", "Şirket Unvanı"], ["Kayıt Bulunamadı"]])
+
+
 class ApiTests(unittest.TestCase):
     def test_range_over_91_days_rejected(self):
         client = RecordingClient()
@@ -440,12 +445,17 @@ class PipelineTests(unittest.TestCase):
                   "api/disclosure/subjects/ALL/Y": [{"subjectOid": "s1", "subject": "Konu"}],
                   "api/disclosure/subjects/ALL/N": [{"subjectOid": "s2", "subject": "Fon konu"}],
                   "api/analysis/compare-items-by-sector/GENERAL": [{"itemId": "i1",
-                                                                    "websiteLabel": "Varlık"}]}
+                                                                    "websiteLabel": "Varlık"}],
+                  "api/company/indices/excel": GROUP_XLSX}
         total = self.pipeline(RecordingClient(routes), date(2026, 12, 5)).reference(("IGS",), ("BYF",))
         counts = self.store.counts()
         self.assertEqual((counts["companies"], counts["funds"], counts["subjects"],
                           counts["statement_items"]), (1, 1, 2, 1))
-        self.assertEqual(total, 5)
+        self.assertEqual(total, 7)
+        self.assertEqual(self.store.query(
+            "SELECT group_name, position, stock_code FROM company_groups ORDER BY stock_code"),
+            [{"group_name": "BIST 30", "position": 1, "stock_code": "ABC"},
+             {"group_name": "BIST 30", "position": 2, "stock_code": "DEF"}])
         self.assertEqual(self.store.query("SELECT founder_title FROM funds")[0]["founder_title"],
                          "Kurucu")
         self.assertEqual(self.store.get_state("reference.loaded_on"), "2026-12-05")

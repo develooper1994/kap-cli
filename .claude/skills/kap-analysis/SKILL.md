@@ -1,0 +1,93 @@
+---
+name: kap-analysis
+description: Pull and analyse Turkish public company and fund data from KAP (kap.org.tr) with this repo's kapetl SQLite ETL. Use for BIST company financials, ratios, sector or index comparisons, disclosures, dividends and corporate actions, expected filings, fund disclosures, or any "Türkiye şirketleri temel analiz" question.
+---
+
+# KAP analysis with kapetl
+
+`kapetl` (in this repo) loads public KAP data into one SQLite file with plain
+HTTPS, no browser and no key. Answer from the database; fetch only what is
+missing.
+
+## 1. Get the data
+
+```bash
+export KAPETL_DB=kap.sqlite                     # or pass --db each time
+python -m kapetl status                         # what is loaded, watermarks, last runs
+python -m kapetl reference                      # companies, funds, indices/sectors/markets, subjects
+python -m kapetl disclosures --days 30          # later runs continue from the watermark
+python -m kapetl statements --year 2026 --period 3            # whole market, ~25 MB, ~3 min
+python -m kapetl statements --year 2025 --period 4 --stock ASELS,THYAO
+python -m kapetl items --year 2021-2025 --period 4 --item ifrs-full_Assets,ifrs-full_Revenue
+python -m kapetl details --class ODA --since 2026-11-01   # disclosure text for search
+python -m kapetl expected ; python -m kapetl ca
+```
+
+Ask before downloading many periods (each market ZIP is ~25 MB). Requests are
+paced at 0.5 s; do not lower `--interval` for bulk jobs.
+
+## 2. Query
+
+```bash
+python -m kapetl sql "SELECT ..." --format json     # read-only; json, jsonl, csv, table
+python -m kapetl search "temettü" --format json     # FTS5 over loaded disclosure text
+python -m kapetl schema
+```
+
+Key tables: `companies` (mkk_member_oid, stock_code, title, member_type IGS =
+listed, state A/P), `company_groups` (scheme indices/sectors/markets,
+group_name e.g. 'BIST 30', stock_code), `funds`, `disclosures`,
+`disclosure_bodies`, `attachments`, `statements` + `statement_values`
+(view `v_statement_lines`, latest version per company/period in
+`v_latest_statements`), `item_values`, `expected_filings`, `ca_events`.
+Unnamed KAP fields are in each table's `raw` JSON: `json_extract(raw,'$.paidCapital')`.
+
+## 3. Rules that change the numbers
+
+- **Scale.** `statements.scale` / `item_values.scale` is the unit multiplier (1, 1000, 1000000). Multiply before comparing companies.
+- **Periods are cumulative.** period 1/2/3/4 = 3/6/9/12 months year to date. A quarter = this period minus the previous one; TTM = last annual + current YTD - prior-year same YTD. Some income statements also carry a "3 Aylık" column: filter `column_label NOT LIKE '%3 Aylık%'` for YTD.
+- **Current vs prior.** `is_current = 1` is the reporting period, 0 the comparative column. Use the comparative only when the current year's statement is all you have.
+- **Corrections.** A period can be filed more than once; use `v_latest_statements` (latest `publish_time`). Keep `disclosure_index` in results so the filing can be cited as `https://www.kap.org.tr/tr/Bildirim/{disclosure_index}`.
+- **Consolidation.** `consolidation` is 'Konsolide' or 'Konsolide Olmayan'; do not mix them in one comparison.
+- **Templates differ.** Banks, insurers, leasing/factoring and funds use other statement layouts (two-level columns such as "Cari Dönem … / TP", other labels, `off_balance_sheet`). Compare like with like: group by `company_groups` sector, or use `item_values` (XBRL ids are stable across companies of a sector template: GENERAL, FINANCE, INSURANCE).
+- **Labels.** Common GENERAL-template labels: 'TOPLAM VARLIKLAR', 'TOPLAM DÖNEN VARLIKLAR', 'TOPLAM KISA VADELİ YÜKÜMLÜLÜKLER', 'TOPLAM YÜKÜMLÜLÜKLER', 'TOPLAM ÖZKAYNAKLAR', 'Hasılat', 'Satışların Maliyeti', 'BRÜT KAR (ZARAR)', 'DÖNEM KARI (ZARARI)'. A label can occur more than once in one statement; take the lowest `row_order` within the right `kind`.
+- **Expected filings** give filing windows, not publication times. **CA calendar** is for current/future months; history is in the CA disclosures themselves.
+- KAP is a disclosure platform: no market prices. Price-based ratios (P/E, P/B) need an outside price source; say so instead of guessing.
+
+## 4. Recipe: one ratio table for an index
+
+```sql
+WITH s AS (SELECT * FROM v_latest_statements WHERE year = 2026 AND period = 3),
+v AS (
+  SELECT statement_id, label, value,
+         ROW_NUMBER() OVER (PARTITION BY statement_id, label ORDER BY row_order) AS n
+  FROM statement_values
+  WHERE is_current = 1 AND kind IN ('balance_sheet', 'income_statement')
+    AND column_label NOT LIKE '%3 Aylık%'
+    AND label IN ('TOPLAM DÖNEN VARLIKLAR', 'TOPLAM KISA VADELİ YÜKÜMLÜLÜKLER',
+                  'TOPLAM ÖZKAYNAKLAR', 'TOPLAM VARLIKLAR', 'Hasılat', 'DÖNEM KARI (ZARARI)'))
+SELECT s.stock_code, s.disclosure_index,
+  MAX(CASE WHEN label = 'TOPLAM DÖNEN VARLIKLAR' THEN value END)
+    / MAX(CASE WHEN label = 'TOPLAM KISA VADELİ YÜKÜMLÜLÜKLER' THEN value END) AS current_ratio,
+  MAX(CASE WHEN label = 'DÖNEM KARI (ZARARI)' THEN value END)
+    / MAX(CASE WHEN label = 'Hasılat' THEN value END) AS net_margin_ytd,
+  MAX(CASE WHEN label = 'TOPLAM ÖZKAYNAKLAR' THEN value END)
+    / MAX(CASE WHEN label = 'TOPLAM VARLIKLAR' THEN value END) AS equity_ratio
+FROM s JOIN v USING (statement_id)
+JOIN company_groups g ON g.stock_code = s.stock_code
+     AND g.scheme = 'indices' AND g.group_name = 'BIST 30'
+WHERE v.n = 1
+GROUP BY s.stock_code, s.disclosure_index;
+```
+
+Multi-code listings appear as 'TAE-TRBNK' in `statements.stock_code` and
+'TAE, TRBNK' in `disclosures.stock_code`; `company_groups` holds single codes.
+
+## 5. Reporting
+
+State the period, consolidation, currency and scale for every figure, name
+excluded companies (other template, missing filing), and cite the source
+disclosure. Separate what the data shows from interpretation. This is
+analysis, not investment advice.
+
+More: `README.md` (ETL), `API.md` and `api-reference.json` (every KAP call, limits).
