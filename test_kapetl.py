@@ -505,5 +505,92 @@ class MainTests(unittest.TestCase):
         self.assertEqual(self.run_main("sql", "SELECT 1")[0], 1)
 
 
+def _company(oid, code, title, kap_type="IGS", state="A", traded="1", kap_oid=None):
+    return {"mkkMemberOid": oid, "kapMemberOid": kap_oid or oid + code, "stockCode": code,
+            "kapMemberTitle": title, "kapMemberType": kap_type, "kapMemberState": state,
+            "payIslemDurumu": traded}
+
+
+class NamesAndListingTests(unittest.TestCase):
+    def setUp(self):
+        from kapetl import names
+        self.names = names
+        self.store = Store(":memory:")
+        self.store.upsert_companies([
+            _company("a1", "ASELS", "ASELSAN ELEKTRONİK SANAYİ VE TİCARET A.Ş."),
+            _company("k1", "KCHOL", "KOÇ HOLDİNG A.Ş."),
+            _company("k2", "KOCFN", "KOÇ FİNANSMAN A.Ş.", traded="0"),
+            _company("i1", "ISATR, ISCTR", "TÜRKİYE İŞ BANKASI A.Ş.")], "IGS", "A")
+        # an old unlisted membership of the same company must not replace the listed one
+        self.store.upsert_companies([_company("a1", "ASELS", "ASELSAN ELEKTRONİK SANAYİ VE TİCARET A.Ş.",
+                                              "IGMS", "P", "0", kap_oid="old")], "DK", "P")
+        self.store.replace_groups("indices", [("BIST 30", 1, "ASELS", "x"), ("BIST 30", 2, "KCHOL", "y")])
+        self.store.replace_sector_tree([("İMALAT", None), ("İMALAT", "SAVUNMA")])
+        self.store.replace_groups("sectors", [("SAVUNMA", 1, "ASELS", "x")])
+        self.store.upsert_statement_items([{"itemId": "ifrs-full_Assets", "websiteLabel": "Toplam Varlıklar"},
+                                           {"itemId": "ifrs-full_Revenue", "websiteLabel": "Hasılat"}],
+                                          "GENERAL")
+
+    def test_company_by_code_name_and_folding(self):
+        for term in ("ASELS", "aselsan", "Aselsan Elektronik", "ISCTR", "türkiye iş bankası",
+                     "turkiye is bankasi"):
+            self.assertIn(self.names.company(self.store, term)["mkk_member_oid"], ("a1", "i1"))
+        self.assertEqual(self.names.company(self.store, "koç holding")["stock_code"], "KCHOL")
+
+    def test_ambiguous_and_unknown(self):
+        with self.assertRaisesRegex(KapError, "KCHOL"):
+            self.names.company(self.store, "koç")
+        with self.assertRaisesRegex(KapError, "No company"):
+            self.names.company(self.store, "yok böyle")
+
+    def test_periods_years_classes_items(self):
+        n = self.names
+        self.assertEqual(n.periods("yıllık"), [4])
+        self.assertEqual(n.periods("6 aylık, yıllık"), [2, 4])
+        self.assertEqual(n.periods("q1-q3"), [1, 2, 3])
+        self.assertEqual(n.periods("tümü"), [1, 2, 3, 4])
+        self.assertEqual(n.years("son 3", date(2026, 12, 5)), [2024, 2025, 2026])
+        self.assertEqual(n.years("2021-2023"), [2021, 2022, 2023])
+        self.assertEqual(n.disclosure_class("özel durum"), "ODA")
+        self.assertEqual(n.items(self.store, ["toplam varlıklar", "Hasılat", "ifrs-full_Assets"]),
+                         ["ifrs-full_Assets", "ifrs-full_Revenue", "ifrs-full_Assets"])
+        with self.assertRaises(KapError):
+            n.periods("on aylık")
+
+    def test_groups_and_listing(self):
+        group, members = self.names.group_members(self.store, "indices", "bist30")
+        self.assertEqual((group, [m["stock_code"] for m in members]), ("BIST 30", ["ASELS", "KCHOL"]))
+        rows = {r["stock_code"]: r for r in self.store.query("SELECT * FROM v_companies")}
+        self.assertEqual(rows["ASELS"]["listing"], "traded")
+        self.assertEqual(rows["KOCFN"]["listing"], "not_traded")
+        self.assertEqual((rows["ASELS"]["main_sectors"], rows["ASELS"]["sub_sectors"]),
+                         ("İMALAT", "SAVUNMA"))
+        self.assertEqual(self.store.query("SELECT COUNT(*) n FROM memberships")[0]["n"], 5)
+
+    def test_find(self):
+        found = self.names.search_all(self.store, "aselsan")
+        self.assertEqual(found[0]["code"], "ASELS")
+
+
+class SectorTreeTests(unittest.TestCase):
+    def test_escaped_rsc_payload(self):
+        page = ('<script>self.__next_f.push([1,"22:[{\\"sectorTitles\\":[{\\"mainSector\\":'
+                '\\"DİĞER\\",\\"normalSector\\":null},{\\"mainSector\\":\\"İMALAT\\",'
+                '\\"normalSector\\":[\\"GIDA\\",\\"SAVUNMA\\"]}]}]"])</script>')
+        self.assertEqual(parse.parse_sector_tree(page),
+                         [("DİĞER", None), ("İMALAT", None), ("İMALAT", "GIDA"), ("İMALAT", "SAVUNMA")])
+        self.assertEqual(parse.parse_sector_tree("<html></html>"), [])
+
+
+class WafTests(unittest.TestCase):
+    def test_html_instead_of_json_is_flagged(self):
+        response = FakeResponse(b"<html>blocked</html>", "text/html")
+        client = KapClient(opener=lambda request, timeout: response, sleep=lambda s: None,
+                           min_interval=0)
+        with self.assertRaises(KapError) as caught:
+            client.get_json("api/x")
+        self.assertTrue(caught.exception.blocked)
+
+
 if __name__ == "__main__":
     unittest.main()

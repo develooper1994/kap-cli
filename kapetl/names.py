@@ -176,13 +176,15 @@ def periods(text):
 def years(text, today=None):
     """'2025', '2021-2025', 'son 3' / 'last3' -> list of years."""
     from datetime import date
-    text = fold(text or "").replace(" ", "")
+    text = (text or "").strip()
     current = (today or date.today()).year
+    if not re.fullmatch(r"[\d,\s-]+", text):
+        text = fold(text).replace(" ", "")
     match = re.fullmatch(r"(son|last)(\d+)", text)
     if match:
         return list(range(current - int(match.group(2)) + 1, current + 1))
     result = []
-    for part in text.split(","):
+    for part in text.replace(" ", "").split(","):
         if "-" in part:
             low, high = part.split("-", 1)
             result.extend(range(int(low), int(high) + 1))

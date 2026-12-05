@@ -146,6 +146,12 @@ def build_parser():
     p.add_argument("--since", help="YYYY-MM-DD")
     p.add_argument("--class", dest="disclosure_class")
 
+    p = sub.add_parser("documents", help="analyse downloaded attachments (offline)")
+    p.add_argument("--limit", type=int, default=100, help="0 for no limit")
+    p.add_argument("--ocr", action="store_true",
+                   help="OCR scanned PDFs and images (needs tesseract and pdftoppm)")
+    p.add_argument("--force", action="store_true")
+
     p = sub.add_parser("statements", help="full financial statements")
     _selection_args(p, "(default: the whole market archive)")
     p.add_argument("--year", help="2025, 2023-2025 or 'son 3'")
@@ -220,7 +226,7 @@ def build_parser():
     return parser
 
 
-OFFLINE = {"sql", "find", "company", "financials", "news", "calendar", "search", "status",
+OFFLINE = {"documents", "sql", "find", "company", "financials", "news", "calendar", "search", "status",
            "schema", "init"}
 
 
@@ -328,6 +334,8 @@ def _dispatch(args, store, pipeline):
     elif command == "attachments":
         pipeline.attachments(args.dir, _list(args.ext) or None, args.limit or None, args.since,
                              names.disclosure_class(args.disclosure_class))
+    elif command == "documents":
+        pipeline.documents(args.limit or None, args.ocr, args.force)
     elif command == "statements":
         if args.new:
             pipeline.statements_new(args.limit)

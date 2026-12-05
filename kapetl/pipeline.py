@@ -45,15 +45,15 @@ class Pipeline:
 
     def _run(self, job, func, *args, **kwargs):
         run_id = self.store.start_run(job)
-        before = self.client.requests
+        before = getattr(self.client, "requests", 0)
         try:
             rows = func(*args, **kwargs) or 0
         except BaseException as error:
             self.store.commit()
-            self.store.finish_run(run_id, "failed", 0, self.client.requests - before,
+            self.store.finish_run(run_id, "failed", 0, getattr(self.client, "requests", 0) - before,
                                   f"{type(error).__name__}: {error}")
             raise
-        self.store.finish_run(run_id, "ok", rows, self.client.requests - before)
+        self.store.finish_run(run_id, "ok", rows, getattr(self.client, "requests", 0) - before)
         return rows
 
     # Reference ----------------------------------------------------------------
@@ -217,6 +217,40 @@ class Pipeline:
             self.store.commit()
             done += 1
         self.log(f"attachments: {done} files")
+        return done
+
+    def documents(self, limit=100, use_ocr=False, force=False):
+        """Identify downloaded attachments, extract text, classify the report
+        type and pull known fields (offline; run ``attachments`` first)."""
+        return self._run("documents", self._documents, limit, use_ocr, force)
+
+    def _documents(self, limit, use_ocr, force):
+        from . import documents
+        sql = ("SELECT a.obj_id, a.disclosure_index, a.file_name, a.local_path, d.title, "
+               "d.summary FROM attachments a LEFT JOIN disclosures d USING (disclosure_index) "
+               "LEFT JOIN documents x ON x.obj_id = a.obj_id WHERE a.local_path IS NOT NULL")
+        if not force:
+            sql += " AND (x.obj_id IS NULL" + (" OR x.needs_ocr = 1)" if use_ocr else ")")
+        sql += " ORDER BY d.publish_time DESC"
+        if limit:
+            sql += f" LIMIT {int(limit)}"
+        done = 0
+        for obj_id, index, file_name, path, title, summary in \
+                self.store.conn.execute(sql).fetchall():
+            try:
+                with open(path, "rb") as file:
+                    content = file.read()
+            except OSError as error:
+                self.log(f"documents: {path}: {error}")
+                continue
+            result = documents.analyse(content, file_name=file_name, title=title,
+                                       subject=summary, use_ocr=use_ocr)
+            self.store.store_document(obj_id, index, result)
+            done += 1
+            if done % 20 == 0:
+                self.store.commit()
+        self.store.commit()
+        self.log(f"documents: {done} analysed")
         return done
 
     # Financial statements -----------------------------------------------------

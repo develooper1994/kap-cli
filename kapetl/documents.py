@@ -30,6 +30,7 @@ except Exception:  # pragma: no cover - depends on the environment
 MAX_STREAM = 20 * 1024 * 1024     # output cap for one decompressed stream
 MAX_TOTAL = 200 * 1024 * 1024     # output cap for all streams of one file
 MAX_OCR_PAGES = 20
+MIN_CHARS_PER_PAGE = 80           # less text than this per page suggests OCR is needed
 OCR_TIMEOUT = 180
 
 # --------------------------------------------------------------------------
@@ -631,7 +632,14 @@ def analyse(content, file_name=None, title=None, subject=None, use_ocr=False, ma
             if info["encrypted"]:
                 result["errors"].append("pdf is encrypted; text may be unreadable")
             text, method = pdf_text(content)
-            result["needs_ocr"] = not text and (info["scanned"] or info["images"] > 0 or not info["has_text"])
+            # very little text for the page count: scanned pages or fonts without
+            # a usable encoding; OCR is the way to read it
+            sparse = info["images"] > 0 and                 len(text.strip()) < MIN_CHARS_PER_PAGE * max(info["pages"] or 1, 1)
+            result["needs_ocr"] = (not text and (info["scanned"] or info["images"] > 0
+                                                 or not info["has_text"])) or bool(text and sparse)
+            if text and sparse:
+                result["errors"].append("little text next to page images; the content is "
+                                        "probably an image (OCR needed)")
         elif kind in IMAGE_KINDS:
             result["needs_ocr"] = True
         elif kind == "xlsx":

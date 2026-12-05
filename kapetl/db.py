@@ -134,6 +134,25 @@ CREATE TABLE IF NOT EXISTS attachments (
 );
 CREATE INDEX IF NOT EXISTS attachments_disclosure ON attachments(disclosure_index);
 
+-- what the document layer found in a downloaded attachment
+CREATE TABLE IF NOT EXISTS documents (
+    obj_id TEXT PRIMARY KEY,
+    disclosure_index INTEGER,
+    kind TEXT,
+    pages INTEGER,
+    has_text INTEGER,
+    scanned INTEGER,
+    needs_ocr INTEGER,
+    report_type TEXT,
+    text_method TEXT,
+    text TEXT,
+    fields TEXT,
+    confidence TEXT,
+    errors TEXT,
+    analysed_at TEXT
+);
+CREATE INDEX IF NOT EXISTS documents_type ON documents(report_type);
+
 CREATE TABLE IF NOT EXISTS statements (
     statement_id INTEGER PRIMARY KEY AUTOINCREMENT,
     disclosure_index INTEGER NOT NULL UNIQUE,
@@ -542,6 +561,29 @@ class Store:
                           (now(), index))
         return index
 
+    def store_document(self, obj_id, disclosure_index, result):
+        self.conn.execute(
+            "INSERT OR REPLACE INTO documents VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (obj_id, disclosure_index, result.get("kind"), result.get("pages"),
+             _bool(result.get("has_text")), _bool(result.get("scanned")),
+             _bool(result.get("needs_ocr")), result.get("report_type"),
+             result.get("text_method"), result.get("text") or None,
+             _json(result.get("fields") or {}), result.get("confidence"),
+             _json(result.get("errors") or []), now()))
+        if self.has_fts and result.get("text"):
+            # make attachment text searchable next to the disclosure body
+            row = self.conn.execute("SELECT title, summary FROM disclosures "
+                                    "WHERE disclosure_index = ?", (disclosure_index,)).fetchone()
+            body = self.conn.execute("SELECT text FROM disclosure_bodies "
+                                     "WHERE disclosure_index = ?", (disclosure_index,)).fetchone()
+            texts = [body[0] if body and body[0] else ""] + [t for (t,) in self.conn.execute(
+                "SELECT text FROM documents WHERE disclosure_index = ? AND text IS NOT NULL",
+                (disclosure_index,))]
+            self.conn.execute("DELETE FROM disclosure_search WHERE rowid = ?", (disclosure_index,))
+            self.conn.execute("INSERT INTO disclosure_search(rowid, title, summary, text) "
+                              "VALUES (?,?,?,?)", (disclosure_index, row[0] if row else None,
+                                                   row[1] if row else None, "\n".join(texts)))
+
     def set_attachment_path(self, obj_id, path):
         self.conn.execute("UPDATE attachments SET local_path = ? WHERE obj_id = ?", (path, obj_id))
 
@@ -630,5 +672,5 @@ class Store:
         tables = ("companies", "memberships", "funds", "company_groups", "sector_tree",
                   "subjects", "statement_items", "disclosures",
                   "disclosure_bodies", "attachments", "statements", "statement_values",
-                  "item_values", "expected_filings", "ca_events")
+                  "documents", "item_values", "expected_filings", "ca_events")
         return {t: self.conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in tables}

@@ -11,36 +11,63 @@ missing.
 
 ## 1. Get the data
 
+Give companies, funds, indices, sectors, periods and items by code or name;
+never look up internal ids. Ambiguous names return a candidate list: pick one
+and retry with its code.
+
 ```bash
 export KAPETL_DB=kap.sqlite                     # or pass --db each time
-python -m kapetl status                         # what is loaded, watermarks, last runs
-python -m kapetl reference                      # companies, funds, indices/sectors/markets, subjects
-python -m kapetl disclosures --days 30          # later runs continue from the watermark
-python -m kapetl statements --year 2026 --period 3            # whole market, ~25 MB, ~3 min
-python -m kapetl statements --year 2025 --period 4 --stock ASELS,THYAO
-python -m kapetl items --year 2021-2025 --period 4 --item ifrs-full_Assets,ifrs-full_Revenue
-python -m kapetl details --class ODA --since 2026-11-01   # disclosure text for search
-python -m kapetl expected ; python -m kapetl ca
+python -m kapetl status                         # what is loaded; start here
+python -m kapetl build --since 2020-01-01       # first time: offline database (resumable)
+python -m kapetl update                         # later: bring it up to date
+python -m kapetl statements --company "koç holding,THYAO" --year "son 3" --period yıllık
+python -m kapetl statements --index "BIST 30" --year 2026 --period "9 aylık"
+python -m kapetl items --sector imalat --year 2021-2025 --item "Toplam Varlıklar,Hasılat"
+python -m kapetl details --company ASELS --class "özel durum" --since 2026-11-01
+python -m kapetl check                          # if a job fails oddly: did KAP change?
 ```
 
-Ask before downloading many periods (each market ZIP is ~25 MB). Requests are
-paced at 0.5 s; do not lower `--interval` for bulk jobs.
+Periods: `3 aylık`, `6 aylık`, `9 aylık`, `yıllık`, `tümü`. Years: `2025`,
+`2021-2025`, `son 3`. Selections: `--company`, `--index`, `--sector`,
+`--market`, `--listing "işlem gören" | "işlem görmeyen"`.
 
-## 2. Query
+Ask before large downloads (each market archive is ~25 MB). Never run jobs
+in parallel or lower `--interval`: KAP sits behind bot protection and answers
+bursts with HTTP 429. If a command stops with a WAF/429 message, wait and run
+the same command again; it resumes.
+
+## 2. Query (offline)
 
 ```bash
-python -m kapetl sql "SELECT ..." --format json     # read-only; json, jsonl, csv, table
-python -m kapetl search "temettü" --format json     # FTS5 over loaded disclosure text
+python -m kapetl find "türk hava"               # resolve names to codes
+python -m kapetl company aselsan                # groups, sectors, loaded periods
+python -m kapetl financials ASELS --period yıllık --table bilanço,gelir --format json
+python -m kapetl news "iş bankası" --days 30 --class "özel durum" --format json
+python -m kapetl calendar --days 14
+python -m kapetl search "temettü" --format json # FTS5 over loaded disclosure text
+python -m kapetl sql "SELECT ..." --format json  # read-only; json, jsonl, csv, table
 python -m kapetl schema
 ```
 
-Key tables: `companies` (mkk_member_oid, stock_code, title, member_type IGS =
-listed, state A/P), `company_groups` (scheme indices/sectors/markets,
-group_name e.g. 'BIST 30', stock_code), `funds`, `disclosures`,
+Key tables: `v_companies` (stock_code, title, `listing` = traded /
+not_traded / inactive, main_sectors, sub_sectors), `memberships`,
+`company_groups` (scheme indices/sectors/markets, group_name, stock_code),
+`sector_tree` (sector, main_sector), `funds`, `disclosures`,
 `disclosure_bodies`, `attachments`, `statements` + `statement_values`
-(view `v_statement_lines`, latest version per company/period in
-`v_latest_statements`), `item_values`, `expected_filings`, `ca_events`.
-Unnamed KAP fields are in each table's `raw` JSON: `json_extract(raw,'$.paidCapital')`.
+(views `v_statement_lines`, `v_latest_statements`; both carry
+`mkk_member_oid` for joins with `v_companies`), `item_values`,
+`expected_filings`, `ca_events`. Unnamed KAP fields are in each table's `raw`
+JSON: `json_extract(raw,'$.paidCapital')`.
+
+Attachments: `attachments` downloads, `documents` (offline) fills the
+`documents` table: kind, report_type (activity_report, audit_report,
+dividend, general_assembly, portfolio_distribution, prospectus, …), text,
+needs_ocr, and extracted `fields` JSON (audit opinion, dividend per share,
+meeting date, portfolio percentages). Check `needs_ocr` before trusting an
+empty text; say so instead of guessing what a scanned document contains.
+
+Non-traded companies that file statements (brokers, bond-only issuers) are
+in the same tables; filter with `v_companies.listing`.
 
 ## 3. Rules that change the numbers
 
@@ -74,7 +101,8 @@ SELECT s.stock_code, s.disclosure_index,
   MAX(CASE WHEN label = 'TOPLAM ÖZKAYNAKLAR' THEN value END)
     / MAX(CASE WHEN label = 'TOPLAM VARLIKLAR' THEN value END) AS equity_ratio
 FROM s JOIN v USING (statement_id)
-JOIN company_groups g ON g.stock_code = s.stock_code
+JOIN v_companies c USING (mkk_member_oid)
+JOIN company_groups g ON instr(', ' || c.stock_code || ',', ', ' || g.stock_code || ',')
      AND g.scheme = 'indices' AND g.group_name = 'BIST 30'
 WHERE v.n = 1
 GROUP BY s.stock_code, s.disclosure_index;
