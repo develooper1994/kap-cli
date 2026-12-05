@@ -31,7 +31,17 @@ Kapsam dışı: `/api/log-error` (sitenin hata günlüğü) ve sayfa kaynağınd
 | Finansal dönem | `1` 3 aylık, `2` 6 aylık, `3` 9 aylık, `4` yıllık. Yıllar 2009’dan başlar. |
 | Kalem sektörü | `GENERAL`, `FINANCE`, `INSURANCE` |
 
-Tarih biçimi isteğe göre değişir: `disclosure/list/main` `GG.AA.YYYY`, `byCriteria` ve beklenen bildirim istekleri `YYYY-AA-GG` ister.
+Tarih biçimi isteğe göre değişir: `disclosure/list/main` `GG.AA.YYYY`, `byCriteria` ve beklenen bildirim istekleri `YYYY-AA-GG` ister. `attachment-detail` yanıtındaki `publishDate` `YYYY.AA.GG SS:DD:ss` biçimindedir.
+
+## Sınırlar
+
+| İstek | Sınır |
+| --- | --- |
+| `disclosure/list/main` | Tarih aralığı en çok 91 gün (uçlar dahil). Daha uzun aralık HTTP 500 döndürür. Satır sınırı görülmedi. `memberTypes` tüm şirket türlerini birlikte alabilir. |
+| `members/byCriteria`, `funds/byCriteria` | Yanıt 2.000 satırda kesilir. Tam 2.000 satır gelirse aralığı bölün. |
+| `expected-disclosure-inquiry/company` | Her istekte tek şirket türü gönderin. Birden çok tür boş liste döndürdü. |
+| `financialTable/download` | Bir dönemin tüm şirketleri tek ZIP’te: 2026/3 için 24,5 MB, 664 XLS. |
+| Genel | HTTP 500 geçersiz girdi için de kullanılır; yeniden denemek işe yaramaz. 429 ve 502–504 geçicidir. |
 
 ## İşlemler
 
@@ -48,6 +58,9 @@ Tarih biçimi isteğe göre değişir: `disclosure/list/main` `GG.AA.YYYY`, `byC
 | | Son bildirimler | `GET /tr/api/disclosure/list/light` |
 | | Detay, gövde ve ekler | `GET /tr/api/notification/attachment-detail/{disclosureIndex}` |
 | | Ek indirme | `GET /tr/api/file/download/{objId}` |
+| | Şirket profilindeki belge listeleri | `GET /tr/api/company-detail/disclosures/{grup}/{mkkMemberOid}` (`FAR` faaliyet raporu, `KYUR` kurumsal yönetim, `SUR` sürdürülebilirlik) |
+| | Fonun konuya göre bildirimleri | `GET /tr/api/disclosure/filter/FILTERYFBF/{fundOid}/{subjectOid}/{0,1,30,365,yıl}` |
+| | Tam metin arama sayfası | `GET /tr/search/{sorgu}/{sayfa}` (HTML; sonuçlar RSC yükünde) |
 | | PDF, Word, Excel çıktısı | `GET /tr/api/BildirimPdf/{index}`, `GET /tr/api/notification/export/{word,excel}/{index[-index…]}` |
 | | Yıllık bildirim arşivi | `GET /tr/api/batch-news/file-by-year/{mkkMemberOid}/{yıl}` |
 | Beklenen | Şirket ve fon | `POST /tr/api/expected-disclosure-inquiry/{company,fund}` |
@@ -58,7 +71,8 @@ Tarih biçimi isteğe göre değişir: `disclosure/list/main` `GG.AA.YYYY`, `byC
 | | Kalem değerleri (XLSX) | `POST /tr/api/export/compareItems` |
 | Hak kullanımı | Aylık takvim | `GET /tr/api/ca/allCa/{yıl}/{ay}`, `GET /tr/api/ca/filteredCa/{yıl}/{ay}/{mkkMemberOid}` |
 | Şirket profili | Genel bilgi geçmişi | `GET /tr/api/company-detail/get-history/{mkkMemberOid}/{itemKey}/{N,Y}` |
-| | Kurumsal yönetim geçmişi | `GET /tr/api/cgif/get-history/{mkkMemberOid}/{tablo}/{kalem}` |
+| | Kurumsal yönetim geçmişi | `GET /tr/api/cgif/get-history/{mkkMemberOid}/{tablo}/{kalem}`, tablo için `.../cgif-table/{mkkMemberOid}/{tablo}/N` |
+| | Sürdürülebilirlik geçmişi | `GET /tr/api/sustainability/get-history/{mkkMemberOid}/{tablo}/{kalem}` |
 | Listeler | Şirket, endeks, sektör, pazar, fon listesi dosyaları | `GET /tr/api/company/generic/...`, `/tr/api/company/{indices,sectors,markets}/...`, `/tr/api/fund/generic/...` |
 
 Gövde örnekleri ve yanıt alanları için [api-reference.json](api-reference.json).
@@ -75,6 +89,13 @@ Gövde örnekleri ve yanıt alanları için [api-reference.json](api-reference.j
 Örnek: ULUFA, 2025 yıllık, `ifrs-full_Assets`. `export/compareItems` 16.734.297 bin TL döndürdü; bu değer [1550705 numaralı yıllık raporla](https://www.kap.org.tr/tr/Bildirim/1550705) aynıdır.
 
 Bkz. [örnek girdiler ve test sonuçları](PILOT.md) ve [site kapsamı](KAPSAM.md).
+
+## Çözülemeyenler
+
+- `company-detail/sgbf-data/{a}/{b}/{c}`: sitenin kodunda çağrı yeri var, denenen argümanlar boş liste veya HTTP 500 döndürdü.
+- `yfbf/get-old-history`: yalnızca sabit tablosunda var, yüklenen paketlerde çağrı yeri yok.
+
+Bu ikisi dışında kalan tüm akışlar [kapetl](README.md#etl-kapetl) paketinde tarayıcısız çalışır.
 
 ## MKK Veri Yayın Servisi
 

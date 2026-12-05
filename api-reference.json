@@ -133,10 +133,13 @@
     "group": "disclosures",
     "method": "POST",
     "path": "/tr/api/disclosure/list/main",
-    "parameters": [],
+    "parameters": [
+      "Limit: fromDate..toDate at most 91 days inclusive; longer ranges return HTTP 500. No row cap was seen (1,655 rows for 4 days).",
+      "memberTypes may list all company types at once: [\"IGS\",\"DDK\",\"YK\",\"PYS\",\"BDK\",\"DK\",\"DCS\",\"KVH\"]."
+    ],
     "body": {"fromDate": "04.05.2026", "toDate": "04.05.2026", "disclosureTypes": null, "memberTypes": ["IGS", "DDK"], "mkkMemberOid": "4028e4a1413b7ef401413bc2251e0047"},
     "response": "JSON array of {disclosureBasic, disclosureDetail}. disclosureBasic has disclosureIndex, publishDate, stockCode, companyTitle, title, summary, disclosureClass, disclosureType, attachmentCount, period, isLate, isBlocked. Dates are DD.MM.YYYY. For funds replace memberTypes with fundTypes, e.g. [\"BYF\",\"YF\",\"EYF\",\"OKS\",\"YYF\",\"VFF\",\"KFF\",\"GMF\",\"GSF\",\"PFF\"].",
-    "evidence": "Browser capture on the home page company and fund tabs; kap.py list",
+    "evidence": "Browser capture on the home page company and fund tabs; kap.py list; kapetl live run 2026-12-05 (91-day windows)",
     "status": "verified"
   },
   {
@@ -154,7 +157,7 @@
     "group": "disclosures",
     "method": "POST",
     "path": "/tr/api/disclosure/members/byCriteria",
-    "parameters": [],
+    "parameters": ["Limit: the result stops at 2,000 rows; split the date range when a reply has exactly 2,000 rows."],
     "body": {"fromDate": "2026-05-04", "toDate": "2026-05-04", "memberType": "IGS", "mkkMemberOidList": ["4028e4a1413b7ef401413bc2251e0047"], "inactiveMkkMemberOidList": [], "disclosureClass": "", "subjectList": [], "isLate": "", "mainSector": "", "sector": "", "subSector": "", "marketOid": "", "index": "", "bdkReview": "", "bdkMemberOidList": [], "year": "", "term": "", "ruleType": "", "period": "", "fromSrc": false, "srcCategory": "", "disclosureIndexList": []},
     "response": "JSON array of {disclosureIndex, publishDate, kapTitle, stockCodes, disclosureClass, disclosureType, subject, summary, ruleType, year, period, isLate, attachmentCount}. Dates are YYYY-MM-DD in the body.",
     "evidence": "Browser capture on Detaylı Sorgulama → Şirket Bildirimi; HTTP returned 1600707 for ASELSAN on 2026-05-04",
@@ -165,7 +168,7 @@
     "group": "disclosures",
     "method": "POST",
     "path": "/tr/api/disclosure/funds/byCriteria",
-    "parameters": [],
+    "parameters": ["Limit: the result stops at 2,000 rows; split the date range when a reply has exactly 2,000 rows."],
     "body": {"fromDate": "2026-11-05", "toDate": "2026-12-05", "fundTypeList": ["BYF"], "mkkMemberOidList": [], "fundOidList": [], "passiveFundOidList": [], "disclosureClass": "", "isLate": "", "subjectList": [], "discIndex": [], "fromSrc": false, "srcCategory": ""},
     "response": "JSON array with the same fields as disclosure_members_by_criteria plus fundCode. The example returned 83 rows.",
     "evidence": "Browser capture on Detaylı Sorgulama → Fon Bildirimi; HTTP",
@@ -177,7 +180,7 @@
     "method": "GET",
     "path": "/tr/api/notification/attachment-detail/{disclosureIndex}",
     "parameters": ["disclosureIndex"],
-    "response": "JSON array with one {disclosure: {disclosureBasic, disclosureDetail}, disclosureBody: [HTML], attachments: [{objId, fileName, fileExtension}]}. Unknown index: HTTP 500.",
+    "response": "JSON array with one {disclosure: {disclosureBasic, disclosureDetail}, disclosureBody: [HTML], attachments: [{objId, fileName, fileExtension}]}. Unknown index: HTTP 500. publishDate here is YYYY.MM.DD HH:MM:SS, unlike the list (DD.MM.YYYY).",
     "evidence": "kap.py detail; PILOT.md",
     "status": "verified"
   },
@@ -226,7 +229,7 @@
     "group": "expected",
     "method": "POST",
     "path": "/tr/api/expected-disclosure-inquiry/company",
-    "parameters": [],
+    "parameters": ["Send one member type per request: several types in memberTypes returned [] while each type alone returned rows."],
     "body": {"startDate": "2026-12-05", "endDate": "2027-12-05", "memberTypes": ["IGS"], "mkkMemberOidList": ["4028e4a1413b7ef401413bc2251e0047"], "disclosureClass": "", "subjects": [], "mainSector": "", "sector": "", "subSector": "", "market": "", "index": "", "year": "", "term": "", "ruleType": ""},
     "response": "JSON array of {kapTitle, ruleOid, ruleTypeTerm, startDate, endDate, subject, taxonomyOid, year}. The date range is the filing window, not the publication time. ASELSAN returned 15 rows.",
     "evidence": "Browser capture; HTTP; PILOT.md",
@@ -239,8 +242,8 @@
     "path": "/tr/api/expected-disclosure-inquiry/fund",
     "parameters": [],
     "body": {"startDate": "2026-12-05", "endDate": "2027-03-05", "fundTypes": ["BYF"], "mkkMemberOidList": [], "fundOidList": [], "disclosureClass": "", "subjects": []},
-    "response": "JSON array of {startDate, endDate, fundCode, fundName, ruleType, subject, year}.",
-    "evidence": "Browser capture on Beklenen Bildirimler → Fon Bildirimi; HTTP",
+    "response": "JSON array of {startDate, endDate, fundCode, fundName, ruleType, subject, year}. Dates DD.MM.YYYY. All 10 fund types for one week returned 1,537 rows.",
+    "evidence": "HTTP, kapetl live run 2026-12-05",
     "status": "verified"
   },
   {
@@ -279,7 +282,7 @@
     "method": "GET",
     "path": "/tr/api/financialTable/download/{year}/{period}",
     "parameters": ["year", "period"],
-    "response": "ZIP of every company's XLS statement for the period. 2026/1 was 24 MB.",
+    "response": "ZIP of every company's XLS statement for the period. 2026/1 was 24 MB. 2026/3 was 24.5 MB with 664 XLS files named CODE_INDEX_YEAR_PERIOD.xls (UTF-8 names without the ZIP UTF-8 flag). kapetl parses them into statement_values.",
     "evidence": "JS call site; HTTP 2026/1",
     "status": "verified"
   },
@@ -354,21 +357,24 @@
     "id": "governance_table_history",
     "group": "company_profile",
     "method": "GET",
-    "path": "/tr/api/cgif/get-history/cgif-table/{mkkMemberOid}/{tableKey}/{arg}",
-    "parameters": ["Three path values like governance_item_history; the last one is unconfirmed"],
+    "path": "/tr/api/cgif/get-history/cgif-table/{mkkMemberOid}/{tableKey}/{flag}",
+    "parameters": [
+      "tableKey: corporate governance table key from the cgif profile page",
+      "flag: N (the site sends N)"
+    ],
     "response": "Not confirmed.",
-    "evidence": "JS constant and call site",
-    "status": "candidate"
+    "evidence": "JS call site; path shape resolved from the bundle",
+    "status": "observed"
   },
   {
     "id": "sustainability_item_history",
     "group": "company_profile",
     "method": "GET",
     "path": "/tr/api/sustainability/get-history/{mkkMemberOid}/{tableKey}/{itemId}",
-    "parameters": ["Same call shape as governance_item_history in the JS; used on the Sürdürülebilirlik tab"],
+    "parameters": ["tableKey and itemId: keys from the sustainability profile page, same shape as cgif/get-history"],
     "response": "Not confirmed.",
-    "evidence": "JS constant and call site",
-    "status": "candidate"
+    "evidence": "JS call site; same argument order as governance_item_history",
+    "status": "observed"
   },
   {
     "id": "general_info_form_data",
@@ -377,28 +383,35 @@
     "path": "/tr/api/company-detail/sgbf-data/{a}/{b}/{c}",
     "parameters": ["Three path values; meaning unconfirmed"],
     "response": "Not confirmed.",
-    "evidence": "JS constant and call site",
+    "evidence": "JS constant and call site; guessed arguments returned [] or HTTP 500",
     "status": "candidate"
   },
   {
     "id": "company_profile_disclosures",
     "group": "company_profile",
     "method": "GET",
-    "path": "/tr/api/company-detail/disclosures/{a}/{b}",
-    "parameters": ["Two path values; mkkMemberOid with 365, 30, 1, ALL, Y and N all returned []"],
-    "response": "Not confirmed. The profile's Bildirimler tab is rendered on the server; use disclosure_members_by_criteria instead.",
-    "evidence": "JS constant and call site; HTTP",
-    "status": "candidate"
+    "path": "/tr/api/company-detail/disclosures/{group}/{mkkMemberOid}",
+    "parameters": [
+      "group: FAR (annual activity reports), KYUR (governance compliance), SUR (sustainability); fund pages use OTHERDUY and YFBF* groups. DEG, KDP, SYI, UNV appear in the bundle but were not confirmed.",
+      "mkkMemberOid: company id (fund id on fund pages)"
+    ],
+    "response": "JSON array of {disclosureBasic, disclosureDetail}, same shape as disclosure/list/main. ASELS FAR returned 72 rows.",
+    "evidence": "HTTP 2026-12-05, ASELSAN FAR",
+    "status": "verified"
   },
   {
     "id": "fund_filter_yfbf",
     "group": "company_profile",
     "method": "GET",
-    "path": "/tr/api/disclosure/filter/FILTERYFBF/{a}/{b}/{c}",
-    "parameters": ["Three path values; meaning unconfirmed"],
-    "response": "Not confirmed.",
-    "evidence": "JS constant and call site",
-    "status": "candidate"
+    "path": "/tr/api/disclosure/filter/FILTERYFBF/{fundOid}/{subjectOid}/{range}",
+    "parameters": [
+      "fundOid: fund id from fund/criteria",
+      "subjectOid: fund subject from disclosure/subjects/ALL/N",
+      "range: 0, 1, 30 or 365 days, or a year"
+    ],
+    "response": "JSON array of disclosures for that fund and subject; [] when none.",
+    "evidence": "JS call site; HTTP 200 with [] for sampled funds",
+    "status": "observed"
   },
   {
     "id": "fund_info_old_history",
@@ -407,7 +420,7 @@
     "path": "/tr/api/yfbf/get-old-history",
     "parameters": [],
     "response": "Not confirmed. The constant has no call site in the downloaded bundles.",
-    "evidence": "JS constant",
+    "evidence": "JS constant only; no call site in the loaded bundles",
     "status": "candidate"
   },
   {
@@ -602,5 +615,25 @@
     "response": "HTML help page.",
     "evidence": "https://www.kap.org.tr/tr/icerik/Diger/yardim",
     "status": "verified"
+  },
+  {
+    "id": "full_text_search_page",
+    "group": "search",
+    "method": "GET",
+    "path": "/tr/search/{keyword}/{page}",
+    "parameters": ["keyword: URL-encoded text", "page: 1-based"],
+    "response": "HTML. Results are server rendered inside the self.__next_f RSC payload: result count text and /tr/Bildirim/{disclosureIndex} links. kapetl.parse.parse_search_page extracts them.",
+    "evidence": "HTTP 2026-12-05",
+    "status": "verified"
+  },
+  {
+    "id": "governance_all_companies_page",
+    "group": "pages",
+    "method": "GET",
+    "path": "/tr/cgifAllCompaniesItem/{tableKey}/{itemId}",
+    "parameters": ["tableKey, itemId: keys from a company's cgif page"],
+    "response": "HTML page listing one governance item for all companies; sustainabilityAllCompaniesItem has the same shape.",
+    "evidence": "JS route table",
+    "status": "observed"
   }
 ]
