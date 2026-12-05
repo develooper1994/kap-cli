@@ -117,6 +117,7 @@ CREATE TABLE IF NOT EXISTS statements (
     company_title TEXT,
     year INTEGER,
     period INTEGER,
+    mkk_member_oid TEXT,
     publish_time TEXT,
     disclosure_type TEXT,
     consolidation TEXT,
@@ -126,6 +127,7 @@ CREATE TABLE IF NOT EXISTS statements (
     loaded_at TEXT
 );
 CREATE INDEX IF NOT EXISTS statements_company ON statements(stock_code, year, period);
+CREATE INDEX IF NOT EXISTS statements_member ON statements(mkk_member_oid, year, period);
 
 CREATE TABLE IF NOT EXISTS statement_values (
     statement_id INTEGER NOT NULL REFERENCES statements(statement_id) ON DELETE CASCADE,
@@ -206,7 +208,7 @@ CREATE TABLE IF NOT EXISTS etl_runs (
 );
 
 CREATE VIEW IF NOT EXISTS v_statement_lines AS
-SELECT s.stock_code, s.company_title, s.year, s.period, s.consolidation, s.currency,
+SELECT s.mkk_member_oid, s.stock_code, s.company_title, s.year, s.period, s.consolidation, s.currency,
        s.scale, s.disclosure_index, s.publish_time, v.kind, v.row_order, v.label,
        v.footnote, v.column_label, v.is_current, v.value
 FROM statement_values v JOIN statements s USING (statement_id);
@@ -214,7 +216,8 @@ FROM statement_values v JOIN statements s USING (statement_id);
 CREATE VIEW IF NOT EXISTS v_latest_statements AS
 SELECT s.* FROM statements s
 WHERE s.publish_time = (SELECT MAX(t.publish_time) FROM statements t
-                        WHERE t.stock_code = s.stock_code AND t.year = s.year
+                        WHERE COALESCE(t.mkk_member_oid, t.stock_code) = COALESCE(s.mkk_member_oid, s.stock_code)
+                          AND t.year = s.year
                           AND t.period = s.period);
 """
 
@@ -264,13 +267,54 @@ class Store:
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA foreign_keys = ON")
         self.conn.execute("PRAGMA journal_mode = WAL")
+        self._migrate()
         self.conn.executescript(SCHEMA)
+        if self._relink:
+            self.link_statements()
         try:
             self.conn.executescript(FTS_SCHEMA)
             self.has_fts = True
         except sqlite3.OperationalError:
             self.has_fts = False
         self.conn.commit()
+
+    def _migrate(self):
+        """Bring databases made by older versions up to the current schema."""
+        columns = [r[1] for r in self.conn.execute("PRAGMA table_info(statements)")]
+        self._relink = bool(columns) and "mkk_member_oid" not in columns
+        if self._relink:
+            self.conn.execute("ALTER TABLE statements ADD COLUMN mkk_member_oid TEXT")
+        # views are cheap: recreate them so that their definition follows the code
+        self.conn.execute("DROP VIEW IF EXISTS v_statement_lines")
+        self.conn.execute("DROP VIEW IF EXISTS v_latest_statements")
+        self._code_map = None
+
+    def member_for_code(self, code):
+        """mkkMemberOid for a stock code as written in archives ('TAE-TRBNK')."""
+        if self._code_map is None:
+            self._code_map = {}
+            for oid, codes, member_type in self.conn.execute(
+                    "SELECT mkk_member_oid, stock_code, member_type FROM companies "
+                    "ORDER BY member_type = 'IGS', state = 'A'"):
+                for one in re.split(r"[,\s]+", codes or ""):
+                    if one:
+                        self._code_map[one.upper()] = oid
+        for one in re.split(r"[-,\s]+", code or ""):
+            if one.upper() in self._code_map:
+                return self._code_map[one.upper()]
+        return None
+
+    def link_statements(self):
+        """Fill statements.mkk_member_oid where it is missing."""
+        self._code_map = None
+        rows = self.conn.execute("SELECT statement_id, stock_code FROM statements "
+                                 "WHERE mkk_member_oid IS NULL").fetchall()
+        for statement_id, code in rows:
+            oid = self.member_for_code(code)
+            if oid:
+                self.conn.execute("UPDATE statements SET mkk_member_oid = ? WHERE statement_id = ?",
+                                  (oid, statement_id))
+        return len(rows)
 
     def close(self):
         self.conn.close()
@@ -431,15 +475,18 @@ class Store:
         return self.conn.execute("SELECT 1 FROM statements WHERE disclosure_index = ?",
                                  (disclosure_index,)).fetchone() is not None
 
-    def store_statement(self, disclosure_index, stock_code, year, period, parsed, source):
+    def store_statement(self, disclosure_index, stock_code, year, period, parsed, source,
+                        member_oid=None):
         meta = parsed["meta"]
+        member_oid = member_oid or self.member_for_code(stock_code)
         self.conn.execute("DELETE FROM statements WHERE disclosure_index = ?", (disclosure_index,))
         cursor = self.conn.execute(
             "INSERT INTO statements(disclosure_index, stock_code, company_title, year, period, "
-            "publish_time, disclosure_type, consolidation, currency, scale, source, loaded_at) "
-            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            "mkk_member_oid, publish_time, disclosure_type, consolidation, currency, scale, "
+            "source, loaded_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (disclosure_index, stock_code, meta.get("company_title"), meta.get("year") or year,
-             meta.get("period") or period, meta.get("publish_time"), meta.get("disclosure_type"),
+             meta.get("period") or period, member_oid, meta.get("publish_time"),
+             meta.get("disclosure_type"),
              meta.get("consolidation"), meta.get("currency"), meta.get("scale"), source, now()))
         statement_id = cursor.lastrowid
         data = []

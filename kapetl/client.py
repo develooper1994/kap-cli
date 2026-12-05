@@ -102,6 +102,11 @@ class KapClient:
         self._last = 0.0
         self.requests = 0
 
+    def pause(self, seconds):
+        """Extra wait before a heavy request (e.g. a per-company archive)."""
+        if seconds > 0:
+            self._sleep(seconds)
+
     def url(self, path):
         return f"{self.base_url}/{self.lang}/{path.lstrip('/')}"
 
@@ -125,9 +130,10 @@ class KapClient:
                 return self._opener(Request(self.url(path), data=body, headers=headers),
                                     timeout=self.timeout)
             except HTTPError as error:
-                if error.code in self.RETRY_STATUSES and attempt < self.retries:
+                limit = self.retries + (2 if error.code == 429 else 0)
+                if error.code in self.RETRY_STATUSES and attempt < limit:
                     attempt += 1
-                    self._sleep(2 ** attempt)
+                    self._sleep(self._backoff(error, attempt))
                     continue
                 raise KapError(f"KAP returned HTTP {error.code} for {path}.", error.code) from error
             except (URLError, HTTPException, OSError) as error:
@@ -136,6 +142,19 @@ class KapClient:
                     self._sleep(2 ** attempt)
                     continue
                 raise KapError(f"Could not reach KAP for {path}: {error}") from error
+
+    @staticmethod
+    def _backoff(error, attempt):
+        """Seconds to wait before retry ``attempt``. HTTP 429 (rate limit) waits
+        longer and honours Retry-After when KAP sends it."""
+        if error.code != 429:
+            return 2 ** attempt
+        wait = 10 * 2 ** (attempt - 1)  # 10, 20, 40, 80, 160 s
+        try:
+            wait = max(wait, int(error.headers.get("Retry-After", 0)))
+        except (TypeError, ValueError, AttributeError):
+            pass
+        return min(wait, 300)
 
     def get_bytes(self, path, payload=None, accept="*/*"):
         """Return (content_type, bytes)."""

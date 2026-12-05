@@ -16,10 +16,18 @@ from .client import KapError
 DISCLOSURE_START = date(2009, 1, 1)
 OVERLAP_DAYS = 2
 REFERENCE_MAX_AGE_DAYS = 7
+COMPANY_ARCHIVE_PAUSE = 2.0  # seconds before each per-company archive; KAP rate limits these
 
 
 def _log(message):
     print(message, file=sys.stderr, flush=True)
+
+
+def _period_end(year, period):
+    """Last day of a reporting period (1..4 = March, June, September, December)."""
+    month = 3 * int(period)
+    following = date(int(year) + (month == 12), month % 12 + 1, 1)
+    return following - timedelta(days=1)
 
 
 def _date(value):
@@ -80,6 +88,7 @@ class Pipeline:
         for sector in api.STATEMENT_SECTORS:
             total += self.store.upsert_statement_items(
                 api.statement_items(self.client, sector), sector)
+        self.store.link_statements()
         self.store.set_state("reference.loaded_on", self.today.isoformat())
         self.store.commit()
         self.log(f"reference: {total} rows")
@@ -118,6 +127,9 @@ class Pipeline:
                 stop = min(end, cursor + timedelta(days=api.MAX_LIST_DAYS - 1))
                 rows = api.disclosure_list(self.client, cursor, stop, **kwargs)
                 count = self.store.upsert_disclosures(rows)
+                covered = _date(self.store.get_state(f"disclosures.{name}.from"))
+                if covered is None or cursor < covered:
+                    self.store.set_state(f"disclosures.{name}.from", cursor.isoformat())
                 total += count
                 mark = _date(self.store.get_state(key))
                 if start is None or mark is None or stop > mark:
@@ -127,12 +139,12 @@ class Pipeline:
                 cursor = stop + timedelta(days=1)
         return total
 
-    def details(self, limit=200, disclosure_class=None, since=None, stock_codes=None):
+    def details(self, limit=200, disclosure_class=None, since=None, member_oids=None):
         """Body text and attachment list for disclosures not loaded yet, newest first."""
         return self._run("details", self._details, limit, disclosure_class, _date(since),
-                         stock_codes)
+                         member_oids)
 
-    def _details(self, limit, disclosure_class, since, stock_codes):
+    def _details(self, limit, disclosure_class, since, member_oids):
         sql = "SELECT disclosure_index FROM disclosures WHERE detail_loaded_at IS NULL"
         params = []
         if disclosure_class:
@@ -141,9 +153,9 @@ class Pipeline:
         if since:
             sql += " AND publish_time >= ?"
             params.append(since.isoformat())
-        if stock_codes:
-            sql += f" AND stock_code IN ({','.join('?' * len(stock_codes))})"
-            params.extend(stock_codes)
+        if member_oids:
+            sql += f" AND mkk_member_oid IN ({','.join('?' * len(member_oids))})"
+            params.extend(member_oids)
         sql += " ORDER BY publish_time DESC"
         if limit:
             sql += f" LIMIT {int(limit)}"
@@ -204,7 +216,7 @@ class Pipeline:
 
     # Financial statements -----------------------------------------------------
 
-    def load_statement_archive(self, path, source, force=False):
+    def load_statement_archive(self, path, source, force=False, member_oid=None):
         """Parse every statement XLS in a KAP ZIP and store it."""
         loaded = 0
         for code, index, year, period, content in parse.iter_statement_archive(path):
@@ -215,7 +227,7 @@ class Pipeline:
             except Exception as error:  # one bad file must not stop a 700-file archive
                 self.log(f"statements: {code} {index} could not be parsed: {error}")
                 continue
-            self.store.store_statement(index, code, year, period, parsed, source)
+            self.store.store_statement(index, code, year, period, parsed, source, member_oid)
             loaded += 1
             if loaded % 50 == 0:
                 self.store.commit()
@@ -237,6 +249,8 @@ class Pipeline:
             size = api.financial_period_archive(self.client, year, period, path)
             self.log(f"statements: downloaded {year}/{period} ({size // 1024} KB)")
             loaded = self.load_statement_archive(path, f"bulk:{year}/{period}", force)
+            self.store.set_state(f"statements.bulk.{year}.{period}", self.today.isoformat())
+            self.store.commit()
             if keep:
                 os.makedirs(keep, exist_ok=True)
                 os.replace(path, os.path.join(keep, f"kap_statements_{year}_{period}.zip"))
@@ -252,12 +266,15 @@ class Pipeline:
                          int(year), int(period), force)
 
     def _statements_company(self, member_oid, year, period, force):
+        if hasattr(self.client, "pause"):
+            self.client.pause(COMPANY_ARCHIVE_PAUSE)
         handle, path = tempfile.mkstemp(suffix=".zip", prefix="kap_company_")
         os.close(handle)
         try:
             api.financial_report_archive(self.client, member_oid, year, period, path)
             try:
-                return self.load_statement_archive(path, f"company:{member_oid}", force)
+                return self.load_statement_archive(path, f"company:{member_oid}", force,
+                                                   member_oid)
             except parse.zipfile.BadZipFile:
                 return 0
         finally:
@@ -281,7 +298,15 @@ class Pipeline:
             key = f"statements.tried.{member_oid}.{year}.{period}"
             if self.store.get_state(key) == latest:
                 continue  # already tried; the archive did not contain this disclosure
-            loaded += self._statements_company(member_oid, year, int(period), False)
+            try:
+                loaded += self._statements_company(member_oid, year, int(period), False)
+            except KapError as error:
+                if error.status == 429:
+                    self.log("statements: KAP is rate limiting; stopped here. "
+                             "Run the same command later to continue.")
+                    break
+                self.log(f"statements: {member_oid} {year}/{period} skipped: {error}")
+                continue
             self.store.set_state(key, latest)
             self.store.commit()
         self.log(f"statements: {loaded} new statements")
@@ -362,6 +387,58 @@ class Pipeline:
             total += self.store.upsert_ca(api.ca_calendar(self.client, year, month))
         self.store.commit()
         self.log(f"ca: {total} events")
+        return total
+
+    # Offline database -----------------------------------------------------------
+
+    def build(self, since, years, periods=(1, 2, 3, 4), funds=True, details_limit=0,
+              force=False, keep=None):
+        """Create or extend an offline database. Safe to stop and run again:
+        finished market archives and covered disclosure dates are skipped."""
+        since = _date(since)
+        summary = {"reference": self.reference_if_stale() if not force else self.reference()}
+        summary["disclosures"] = 0
+        for name in ("companies", "funds") if funds else ("companies",):
+            covered = _date(self.store.get_state(f"disclosures.{name}.from"))
+            if covered is not None and since < covered:
+                # fill the older gap, then continue from the watermark below
+                summary["disclosures"] += self._run(
+                    "disclosures", self._disclosures_stream, name, since,
+                    covered - timedelta(days=1))
+        summary["disclosures"] += self.disclosures(
+            start=None if self.store.get_state("disclosures.companies.until") else since,
+            funds=funds)
+        loaded = 0
+        for year in years:
+            for period in periods:
+                if _period_end(year, period) > self.today:
+                    continue
+                if not force and self.store.get_state(f"statements.bulk.{year}.{period}"):
+                    continue
+                loaded += self.statements_bulk(year, period, force, keep)
+        summary["statements"] = loaded + self.statements_new(limit=200)
+        if details_limit:
+            summary["details"] = self.details(limit=details_limit, since=since)
+        summary["expected"] = self.expected(funds=funds)
+        summary["ca"] = self.ca()
+        self.log(f"build: {summary}")
+        return summary
+
+    def _disclosures_stream(self, name, start, end):
+        kwargs = {"member_types": api.MEMBER_TYPES + ("DDK",)} if name == "companies"             else {"fund_types": api.FUND_TYPES}
+        total = 0
+        cursor = start
+        while cursor <= end:
+            stop = min(end, cursor + timedelta(days=api.MAX_LIST_DAYS - 1))
+            count = self.store.upsert_disclosures(
+                api.disclosure_list(self.client, cursor, stop, **kwargs))
+            total += count
+            covered = _date(self.store.get_state(f"disclosures.{name}.from"))
+            if covered is None or cursor < covered:
+                self.store.set_state(f"disclosures.{name}.from", cursor.isoformat())
+            self.store.commit()
+            self.log(f"disclosures/{name} {cursor}..{stop}: {count}")
+            cursor = stop + timedelta(days=1)
         return total
 
     # Daily run ----------------------------------------------------------------
