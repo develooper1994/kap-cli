@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | Şirketi seç | Üye aramasına `ASELSAN` yaz | Şirketin sayısal profil kodu `866`, liste filtresinde kullanılan `mkkMemberOid` ise `4028e4a1413b7ef401413bc2251e0047`. |
 | Arayüzden listele | Detaylı Sorgulama → ASELSAN → başlangıç ve bitiş 04.05.2026 | Tek satır. Kod `ASELS`, tip ÖDA, saat 18:14. Konu “Genel Kurul İşlemlerine İlişkin Bildirim”. |
-| Ana sayfa listesini oku | Depoda kayıtlı şirket filtresi, 26.04.2026–11.05.2026 | JSON dizisinde 6 satır. İlk satırın `disclosureBasic.disclosureIndex` değeri `1600707`. Bu kontrol daha geniş bir tarih aralığı kullanır. |
+| Ana sayfa listesini oku | `POST /tr/api/disclosure/list/main`, ASELSAN, 26.04.2026–11.05.2026 | JSON dizisinde 6 satır. İlk satırın `disclosureBasic.disclosureIndex` değeri `1600707`. Bu kontrol daha geniş bir tarih aralığı kullanır. |
 | Detayı aç | Sonuç satırına tıkla | Detay URL’sinin son bileşeni `1600707`. Gönderim zamanı 04.05.2026 18:14:33, ek sayısı 2. |
 | Eki seç | Türkçe bilgilendirme dokümanı | Dosya kimliği `4028328c9d7b22d3019df32754b0107d`. Belge 34 sayfalık PDF. İngilizce ekin kimliği `4028328c9d7b22d3019df3275497107c`. Detay ekranındaki bildirim dışa aktarma seçenekleri ayrı işlemlerdir. |
 
@@ -23,8 +23,8 @@
 
 ## İsteklerle ekran arasındaki ilişki
 
-- Üye arama sonucu birden çok kuruluş içerebilir. Kullanıcıya seçenekleri göstermek için `title`, sonraki sorgu için seçilen satırdaki `mkkMemberOid` kullanılır. [Depodaki üye filtresi](Anasayfa/member-filter-%7BSorgu%20Metni%7D.md)
-- Ana sayfanın şirket ve fon sekmeleri aynı liste adresine JSON gönderir. Kaydedilen şirket örneğinde `memberTypes`, fon örneğinde `fundTypes` var. Şirket isteğinin tarihleri `GG.AA.YYYY` biçiminde. Beklenen bildirimler ekranındaki örnek farklı alan adları ve `YYYY-AA-GG` kullanıyor. Tarih dönüştürme işlemi çağrılan servise bağlı. [Şirket isteği](Anasayfa/main-service/main-sirket-bildirimleri.md) · [Fon isteği](Anasayfa/main-service/main-fon-bildirimleri.md) · [Beklenen bildirimler](Bilgi%20Sorgular%C4%B1/company.md)
+- Üye arama sonucu birden çok kuruluş içerebilir. Kullanıcıya seçenekleri göstermek için `title`, sonraki sorgu için seçilen satırdaki `mkkMemberOid` kullanılır. [İstek ayrıntıları](API.md)
+- Ana sayfanın şirket ve fon sekmeleri aynı liste adresine JSON gönderir. Şirket isteğinde `memberTypes`, fon isteğinde `fundTypes` var ve tarihler `GG.AA.YYYY` biçiminde. Detaylı Sorgulama ve Beklenen Bildirimler istekleri farklı alan adları ve `YYYY-AA-GG` kullanıyor. Gövde örnekleri [api-reference.json](api-reference.json) dosyasında.
 - `disclosureIndex` kullanıcıya açılan bildirim sayfasını tanımlar. İki dildeki eklerin ayrı dosya kimlikleri vardır. Aynı ek detay sayfasında iki yerde gösterilebildiği için bağlantılar dosya kimliğine göre tekilleştirilebilir. `1599128` numaralı kayıtta ise KAP açıkça sıfır ek gösteriyor. [İki ekli bildirim](https://www.kap.org.tr/tr/Bildirim/1600707) · [Eksiz bildirim](https://www.kap.org.tr/tr/Bildirim/1599128)
 
 ## api-anything deneyi
@@ -45,11 +45,12 @@ Tekrar kullanımda `call_operation` için `site=kap`, `op=findCompany`, `args={"
 | Bildirim ve ek araması | ASELSAN’ın Türkçe PDF ekindeki “İtibariyle Ortaklık Yapısını Yansıtan Toplam Pay Sayısı” ifadesiyle arama | İlk sayfa 31.069 sonuç ve kısmi eşleşme parçaları gösterdi. Bilinen `1600707` bildirimi bu sayfada doğrulanamadı. [Arama](https://www.kap.org.tr/tr/search/%C4%B0tibariyle%20Ortakl%C4%B1k%20Yap%C4%B1s%C4%B1n%C4%B1%20Yans%C4%B1tan%20Toplam%20Pay%20Say%C4%B1s%C4%B1/1) |
 | Aktif yatırım kuruluşları | `GET /tr/api/company/items/YK/A` | HTTP 200, 129 kayıt. Örnek alanlar `kapMemberOid`, `kapMemberType`, `kapMemberState`. |
 | Finansal rapor konuları | `GET /tr/api/disclosure/subjects/FR/Y` | HTTP 200, 5 kayıt. Alanlar `disclosureClass`, `subject`, `subjectOid`. |
+| Finansal tablo kalemi | Kalem Sorgulama → ASELSAN → 2025 → Yıllık → Toplam Varlıklar → İndir. Tarayıcıda yakalanan `POST /tr/api/export/compareItems` isteği HTTP ile ULUFA için tekrarlandı | XLSX döndü. ULUFA 2025 yıllık Toplam Varlıklar 16.734.297 bin TL, [1550705 numaralı yıllık raporla](https://www.kap.org.tr/tr/Bildirim/1550705) aynı. ASELSAN 431.587.329 bin TL, kaynak bildirim 1561039. |
 | Kılavuz ve menü | `GET /tr/api/home-data/guidelines`, `GET /tr/api/menu/about-pdp` | HTTP 200. Sırasıyla 1 ve 6 üst düzey kayıt. Her iki yanıtta da `menuTitle` ve `menuUrl` görüldü. |
 
 ## Açık kalanlar
 
 - Tam metin aramasında kısmi eşleşmeler görüldü. Yalnızca ekte bulunan bir ifadenin beklenen bildirimi döndürdüğü henüz doğrulanamadı.
-- Finansal tablo kalem sorgusunda ULUFA, 2025 yıllık dönem ve Toplam Varlıklar seçildi. İndir düğmesi bir dosya, sonuç ya da hata mesajı üretmedi. Resmî yıllık raporda tutar 16.734.297 bin TL. Karşılaştırma için sorgu çıktısı alınamadı. [Yıllık finansal rapor](https://www.kap.org.tr/tr/Bildirim/1550705)
 - Hak kullanımı takviminde tarihsel ULUFA örneği bugün boş dizi döndürüyor. Karşılaştırma ayrıntıları [kapsam haritasında](KAPSAM.md). Tarihsel kapsama ilişkin bir garanti çıkarılamadı.
-- Önceki cURL örneklerinin bazıları çerez ve istemci IP bilgisi içeriyor. Yeni istemci bunları kullanmıyor. Depo sahibinin geçmişte yayımlanmış bu örnekleri gözden geçirmesi için kayda alındı.
+- Eski cURL kayıtları (`Anasayfa`, `Bildirim`, `Bilgi Sorguları`, `js`) kaldırıldı; içerikleri [API.md](API.md) ve [api-reference.json](api-reference.json) ile değiştirildi. Bazıları çerez ve istemci IP bilgisi içeriyordu ve git geçmişinde hâlâ duruyor.
+- `cgif-table`, sürdürülebilirlik geçmişi, `sgbf-data`, `company-detail/disclosures` ve `FILTERYFBF` uçlarının parametreleri doğrulanamadı (`candidate`).

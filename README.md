@@ -19,10 +19,11 @@ python kap.py attachment 4028328c9d7b22d3019df32754b0107d aselsan-tr.pdf
 
 ## İnceleme kayıtları
 
+- [API başvurusu](API.md) ve [api-reference.json](api-reference.json) sitenin kullandığı tüm okuma isteklerini, gövde örneklerini ve doğrulama durumunu listeler.
 - [Kapsam haritası](KAPSAM.md) şirket ve fon ekranlarını, finansal tabloları, hak kullanımlarını ve KAP’ın abonelikli veri servisini açıklar.
 - [Pilot ve doğrulamalar](PILOT.md) örnek girdileri, tarayıcı sonuçlarını, HTTP kontrollerini ve `api-anything` şirket arama tarifini içerir.
 
 ## Notlar:
 
-- Sayfa Nextjs kullnılarak yapılmış.
-- Bazı bot korumaları içeriyor. Özellikle sayfa kaynağındaki market-data-tracker.js dosyası çok miktarda kullanıcı verisini toplayarak raporluyor.
+- Site Next.js ile yapılmış. API yolları istemci paketindeki bir sabit tablosunda toplanıyor.
+- Sayfa kaynağında kullanıcı verisi toplayan `market-data-tracker.js` adlı bir izleme betiği yükleniyor. API istekleri bu betiğe ihtiyaç duymaz.

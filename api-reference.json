@@ -1,0 +1,606 @@
+[
+  {
+    "id": "member_search",
+    "group": "lookup",
+    "method": "GET",
+    "path": "/tr/api/member/filter/{query}",
+    "parameters": ["query: URL-encoded company name or stock code; the site sends it after 3 characters"],
+    "response": "JSON array of {companyCode, mkkMemberOid, title, permaLink}. Several rows are possible.",
+    "evidence": "Browser and HTTP, ASELSAN and TUPRS; PILOT.md",
+    "status": "verified"
+  },
+  {
+    "id": "search_combined",
+    "group": "lookup",
+    "method": "POST",
+    "path": "/tr/api/search/combined",
+    "parameters": [],
+    "body": {"keyword": "aselsan", "discClass": "", "lang": "tr", "channel": "WEB"},
+    "response": "JSON array of {category, results}. Categories: combined, subjects, companyOrFunds. A result has searchValue, searchType (C company), memberOrFundOid, subjectOid, marketOid, discType, year, period, cmpOrFundCode, indexList.",
+    "evidence": "JS call site in the header search; HTTP 2026-12-05",
+    "status": "verified"
+  },
+  {
+    "id": "search_market",
+    "group": "lookup",
+    "method": "POST",
+    "path": "/tr/api/search/market",
+    "parameters": [],
+    "body": {"keyword": "aselsan", "discClass": "", "lang": "tr", "channel": "WEB"},
+    "response": "JSON array with category marketOrIndices. Same result fields as search_combined.",
+    "evidence": "JS call site; HTTP 2026-12-05",
+    "status": "verified"
+  },
+  {
+    "id": "search_smart",
+    "group": "lookup",
+    "method": "POST",
+    "path": "/tr/api/search/smart",
+    "parameters": [],
+    "body": {"keyword": "aselsan", "discClass": "", "lang": "tr", "channel": "WEB"},
+    "response": "JSON array with category smart. Results are suggestions, not exact matches; the ASELSAN test returned unrelated companies first.",
+    "evidence": "JS call site; HTTP 2026-12-05",
+    "status": "verified"
+  },
+  {
+    "id": "company_items",
+    "group": "lookup",
+    "method": "GET",
+    "path": "/tr/api/company/items/{memberType}/{state}",
+    "parameters": [
+      "memberType: IGS (listed companies), YK, PYS, BDK, DK, DCS, KVH",
+      "state: A active, P passive"
+    ],
+    "response": "JSON array. Fields include kapMemberOid, mkkMemberOid, kapMemberTitle, stockCode, companyCode, taxNo, tradeRegNo, paidCapital, kayitliSermayeTavani, cityName, relatedMemberTitle (auditor), financialType. IGS/A returned 756 rows, YK/A 129.",
+    "evidence": "HTTP 2026-12-05",
+    "status": "verified"
+  },
+  {
+    "id": "fund_founders",
+    "group": "lookup",
+    "method": "GET",
+    "path": "/tr/api/fund/founder/{fundType}",
+    "parameters": ["fundType: BYF, YF, EYF, OKS, YYF, VFF, KFF, GMF, GSF, PFF (values from params/DS_FUNDS_TYPES)"],
+    "response": "JSON array of {mkkMemberOid, title} for fund founders.",
+    "evidence": "Browser capture on Detaylı Sorgulama → Fon Bildirimi; HTTP",
+    "status": "verified"
+  },
+  {
+    "id": "fund_criteria",
+    "group": "lookup",
+    "method": "GET",
+    "path": "/tr/api/fund/criteria/{fundType}/{state}",
+    "parameters": ["fundType: see fund_founders", "state: Y active, T liquidated"],
+    "response": "JSON array of {fundOid, fundName, fundCode, fundType, fundClass, fundState, mkkMemberOid, title, fundPermaLink, mkkMemberPermaLink}. BYF/Y returned 37 rows, BYF/T 14.",
+    "evidence": "Browser capture; HTTP 2026-12-05",
+    "status": "verified"
+  },
+  {
+    "id": "params",
+    "group": "lookup",
+    "method": "GET",
+    "path": "/tr/api/params/{key}",
+    "parameters": ["key: DS_FUNDS_TYPES, DS_DISCLOSURE_TYPES_FOR_ALL, DS_DISCLOSURE_TYPES_FOR_BYF. Other keys returned []."],
+    "response": "JSON array of {text, value}.",
+    "evidence": "Browser capture; HTTP",
+    "status": "verified"
+  },
+  {
+    "id": "disclosure_subjects",
+    "group": "lookup",
+    "method": "GET",
+    "path": "/tr/api/disclosure/subjects/{disclosureClass}/{isCompany}",
+    "parameters": [
+      "disclosureClass: ALL, FR, ODA, DUY, DG",
+      "isCompany: Y company subjects, N fund subjects"
+    ],
+    "response": "JSON array of {disclosureClass, subject, subjectOid}. ALL/Y returned 204 rows. subjectOid goes into subjectList or subjects of the query bodies.",
+    "evidence": "Browser capture (ALL/N on the fund tab); HTTP",
+    "status": "verified"
+  },
+  {
+    "id": "companies_by_sector",
+    "group": "lookup",
+    "method": "GET",
+    "path": "/tr/api/analysis/companies-by-sector/{sector}",
+    "parameters": ["sector: GENERAL, FINANCE, INSURANCE (financial statement layout)"],
+    "response": "JSON array of {company, mkkMemberOid, mfundOid}. GENERAL returned 932 rows.",
+    "evidence": "JS constant; HTTP 2026-12-05",
+    "status": "verified"
+  },
+  {
+    "id": "funds_by_sector",
+    "group": "lookup",
+    "method": "GET",
+    "path": "/tr/api/analysis/funds-by-sector/{fundType}",
+    "parameters": ["fundType: e.g. BYF"],
+    "response": "JSON array of {company, mkkMemberOid, mfundOid}.",
+    "evidence": "JS constant; HTTP",
+    "status": "verified"
+  },
+  {
+    "id": "member_logo",
+    "group": "lookup",
+    "method": "GET",
+    "path": "/tr/api/member/logo/{mkkMemberOid}",
+    "parameters": ["mkkMemberOid"],
+    "response": "Image bytes (served as image/jpeg; ASELSAN's file was a PNG).",
+    "evidence": "Company profile page; HTTP",
+    "status": "verified"
+  },
+  {
+    "id": "disclosure_list_main",
+    "group": "disclosures",
+    "method": "POST",
+    "path": "/tr/api/disclosure/list/main",
+    "parameters": [],
+    "body": {"fromDate": "04.05.2026", "toDate": "04.05.2026", "disclosureTypes": null, "memberTypes": ["IGS", "DDK"], "mkkMemberOid": "4028e4a1413b7ef401413bc2251e0047"},
+    "response": "JSON array of {disclosureBasic, disclosureDetail}. disclosureBasic has disclosureIndex, publishDate, stockCode, companyTitle, title, summary, disclosureClass, disclosureType, attachmentCount, period, isLate, isBlocked. Dates are DD.MM.YYYY. For funds replace memberTypes with fundTypes, e.g. [\"BYF\",\"YF\",\"EYF\",\"OKS\",\"YYF\",\"VFF\",\"KFF\",\"GMF\",\"GSF\",\"PFF\"].",
+    "evidence": "Browser capture on the home page company and fund tabs; kap.py list",
+    "status": "verified"
+  },
+  {
+    "id": "disclosure_list_light",
+    "group": "disclosures",
+    "method": "GET",
+    "path": "/tr/api/disclosure/list/light",
+    "parameters": [],
+    "response": "JSON array of the latest disclosures: {subject, summary, title, publishDate, disclosureIndex}.",
+    "evidence": "JS constant; HTTP 2026-12-05",
+    "status": "verified"
+  },
+  {
+    "id": "disclosure_members_by_criteria",
+    "group": "disclosures",
+    "method": "POST",
+    "path": "/tr/api/disclosure/members/byCriteria",
+    "parameters": [],
+    "body": {"fromDate": "2026-05-04", "toDate": "2026-05-04", "memberType": "IGS", "mkkMemberOidList": ["4028e4a1413b7ef401413bc2251e0047"], "inactiveMkkMemberOidList": [], "disclosureClass": "", "subjectList": [], "isLate": "", "mainSector": "", "sector": "", "subSector": "", "marketOid": "", "index": "", "bdkReview": "", "bdkMemberOidList": [], "year": "", "term": "", "ruleType": "", "period": "", "fromSrc": false, "srcCategory": "", "disclosureIndexList": []},
+    "response": "JSON array of {disclosureIndex, publishDate, kapTitle, stockCodes, disclosureClass, disclosureType, subject, summary, ruleType, year, period, isLate, attachmentCount}. Dates are YYYY-MM-DD in the body.",
+    "evidence": "Browser capture on Detaylı Sorgulama → Şirket Bildirimi; HTTP returned 1600707 for ASELSAN on 2026-05-04",
+    "status": "verified"
+  },
+  {
+    "id": "disclosure_funds_by_criteria",
+    "group": "disclosures",
+    "method": "POST",
+    "path": "/tr/api/disclosure/funds/byCriteria",
+    "parameters": [],
+    "body": {"fromDate": "2026-11-05", "toDate": "2026-12-05", "fundTypeList": ["BYF"], "mkkMemberOidList": [], "fundOidList": [], "passiveFundOidList": [], "disclosureClass": "", "isLate": "", "subjectList": [], "discIndex": [], "fromSrc": false, "srcCategory": ""},
+    "response": "JSON array with the same fields as disclosure_members_by_criteria plus fundCode. The example returned 83 rows.",
+    "evidence": "Browser capture on Detaylı Sorgulama → Fon Bildirimi; HTTP",
+    "status": "verified"
+  },
+  {
+    "id": "disclosure_detail",
+    "group": "disclosures",
+    "method": "GET",
+    "path": "/tr/api/notification/attachment-detail/{disclosureIndex}",
+    "parameters": ["disclosureIndex"],
+    "response": "JSON array with one {disclosure: {disclosureBasic, disclosureDetail}, disclosureBody: [HTML], attachments: [{objId, fileName, fileExtension}]}. Unknown index: HTTP 500.",
+    "evidence": "kap.py detail; PILOT.md",
+    "status": "verified"
+  },
+  {
+    "id": "file_download",
+    "group": "disclosures",
+    "method": "GET",
+    "path": "/tr/api/file/download/{objId}",
+    "parameters": ["objId: attachment id from disclosure_detail"],
+    "response": "Attachment bytes. Some responses wrap the file in a 27-byte Java byte-array header; kap.py removes it.",
+    "evidence": "kap.py attachment; PILOT.md SHA-256 checks",
+    "status": "verified"
+  },
+  {
+    "id": "disclosure_pdf",
+    "group": "disclosures",
+    "method": "GET",
+    "path": "/tr/api/BildirimPdf/{disclosureIndex}",
+    "parameters": ["disclosureIndex; several can be joined with '-'"],
+    "response": "application/pdf rendering of the disclosure (the site's print button).",
+    "evidence": "JS call site; HTTP 1600707",
+    "status": "verified"
+  },
+  {
+    "id": "disclosure_export",
+    "group": "disclosures",
+    "method": "GET",
+    "path": "/tr/api/notification/export/{format}/{disclosureIndexes}",
+    "parameters": ["format: word or excel", "disclosureIndexes: one index or several joined with '-'"],
+    "response": "Office HTML document (application/msword or application/vnd.ms-excel) with the disclosure body. 1600707-1599128 returned both.",
+    "evidence": "JS call site; HTTP",
+    "status": "verified"
+  },
+  {
+    "id": "yearly_news_archive",
+    "group": "disclosures",
+    "method": "GET",
+    "path": "/tr/api/batch-news/file-by-year/{mkkMemberOid}/{year}",
+    "parameters": ["mkkMemberOid", "year: 2009 to current year"],
+    "response": "ZIP served as application/octet-stream, with one Word file of the company's non-financial-report disclosures for the year.",
+    "evidence": "Company summary page link; HTTP ASELSAN 2025",
+    "status": "verified"
+  },
+  {
+    "id": "expected_company",
+    "group": "expected",
+    "method": "POST",
+    "path": "/tr/api/expected-disclosure-inquiry/company",
+    "parameters": [],
+    "body": {"startDate": "2026-12-05", "endDate": "2027-12-05", "memberTypes": ["IGS"], "mkkMemberOidList": ["4028e4a1413b7ef401413bc2251e0047"], "disclosureClass": "", "subjects": [], "mainSector": "", "sector": "", "subSector": "", "market": "", "index": "", "year": "", "term": "", "ruleType": ""},
+    "response": "JSON array of {kapTitle, ruleOid, ruleTypeTerm, startDate, endDate, subject, taxonomyOid, year}. The date range is the filing window, not the publication time. ASELSAN returned 15 rows.",
+    "evidence": "Browser capture; HTTP; PILOT.md",
+    "status": "verified"
+  },
+  {
+    "id": "expected_fund",
+    "group": "expected",
+    "method": "POST",
+    "path": "/tr/api/expected-disclosure-inquiry/fund",
+    "parameters": [],
+    "body": {"startDate": "2026-12-05", "endDate": "2027-03-05", "fundTypes": ["BYF"], "mkkMemberOidList": [], "fundOidList": [], "disclosureClass": "", "subjects": []},
+    "response": "JSON array of {startDate, endDate, fundCode, fundName, ruleType, subject, year}.",
+    "evidence": "Browser capture on Beklenen Bildirimler → Fon Bildirimi; HTTP",
+    "status": "verified"
+  },
+  {
+    "id": "financial_report_list",
+    "group": "financials",
+    "method": "GET",
+    "path": "/tr/api/financialTable/listCompanyExcelMembers/{mkkMemberOid}/{year}/{period}",
+    "parameters": ["mkkMemberOid", "year: 2009 onwards", "period: 1 three-month, 2 six-month, 3 nine-month, 4 annual"],
+    "response": "JSON array of {mkkMemberOid, stockCode, pdOid, disclosureIndex, year, period, title}.",
+    "evidence": "Home page Finansal Tablolar tab; HTTP ULUFA 2026/1",
+    "status": "verified"
+  },
+  {
+    "id": "financial_report_archive",
+    "group": "financials",
+    "method": "GET",
+    "path": "/tr/api/home-financial/download-file/{mkkMemberOid}/{year}/{period}",
+    "parameters": ["mkkMemberOid", "year", "period: see financial_report_list"],
+    "response": "ZIP served as application/octet-stream, with the period's XLS statement and attached PDFs.",
+    "evidence": "KAPSAM.md ULUFA 2026/1",
+    "status": "verified"
+  },
+  {
+    "id": "financial_period_check",
+    "group": "financials",
+    "method": "GET",
+    "path": "/tr/api/financialTable/checkFileExist/{year}/{period}",
+    "parameters": ["year", "period"],
+    "response": "JSON array of {year, period} when an all-company archive exists.",
+    "evidence": "JS call site; HTTP 2026/1",
+    "status": "verified"
+  },
+  {
+    "id": "financial_period_archive",
+    "group": "financials",
+    "method": "GET",
+    "path": "/tr/api/financialTable/download/{year}/{period}",
+    "parameters": ["year", "period"],
+    "response": "ZIP of every company's XLS statement for the period. 2026/1 was 24 MB.",
+    "evidence": "JS call site; HTTP 2026/1",
+    "status": "verified"
+  },
+  {
+    "id": "statement_items",
+    "group": "financials",
+    "method": "GET",
+    "path": "/tr/api/analysis/compare-items-by-sector/{sector}",
+    "parameters": ["sector: GENERAL, FINANCE, INSURANCE"],
+    "response": "JSON array of {itemId, websiteLabel}. itemId is the XBRL concept, e.g. ifrs-full_Assets, ifrs-full_Revenue.",
+    "evidence": "Browser on Finansal Tablo Kalem Sorgulama; HTTP",
+    "status": "verified"
+  },
+  {
+    "id": "statement_item_export",
+    "group": "financials",
+    "method": "POST",
+    "path": "/tr/api/export/compareItems",
+    "parameters": [],
+    "body": {"companyType": "IGS", "mkkMemberIdList": ["4028e4a1416e696301416f321c3d5ca7"], "mkkMemberTitleList": ["ULUSAL FAKTORİNG A.Ş."], "yearList": ["2025"], "periodList": ["4"], "itemIdList": ["ifrs-full_Assets"], "sectors": ["GENERAL"]},
+    "response": "XLSX. Row 8 onwards: company, disclosure ID, publication time, year, period, consolidation, currency and scale (e.g. 1000TL), layout (general, finance) and one column per item. Values come from the current-period column of the latest statement. ULUFA 2025 annual total assets: 16.734.297 (thousand TL), the same as disclosure 1550705.",
+    "evidence": "Browser capture of the İndir button; HTTP replay",
+    "status": "verified"
+  },
+  {
+    "id": "ca_calendar",
+    "group": "corporate_actions",
+    "method": "GET",
+    "path": "/tr/api/ca/allCa/{year}/{month}",
+    "parameters": ["year", "month: 1-12 (zero padding accepted)"],
+    "response": "JSON array per day: {date, generalMeeting, capitalIncreaseDecrease, dividendPayment, mergerDemergerAssignSubject, retirementRight, saleOutRight, tenderOffer}. Each non-null event is {companies, disclosureIndex, count}. 2026/12 returned 20 days; 2026/04 returned [].",
+    "evidence": "Browser capture on Hak Kullanımları; HTTP",
+    "status": "verified"
+  },
+  {
+    "id": "ca_calendar_company",
+    "group": "corporate_actions",
+    "method": "GET",
+    "path": "/tr/api/ca/filteredCa/{year}/{month}/{mkkMemberOid}",
+    "parameters": ["year", "month", "mkkMemberOid"],
+    "response": "Same shape as ca_calendar for one company. Past months returned [] in the tests, so use the disclosure for historical dates.",
+    "evidence": "JS call site; HTTP; KAPSAM.md",
+    "status": "verified"
+  },
+  {
+    "id": "company_item_history",
+    "group": "company_profile",
+    "method": "GET",
+    "path": "/tr/api/company-detail/get-history/{mkkMemberOid}/{itemKey}/{source}",
+    "parameters": [
+      "itemKey: general-information key from the profile page, e.g. kpy41_acc1_merkez_adresi",
+      "source: N current KAP records, Y old KAP records (a year was also accepted and behaved like N)"
+    ],
+    "response": "N: JSON array of {itemName, value, itemKey, creationDate}. Y: JSON array whose value holds the old KAP rows (Baslik, Tarih, Metin).",
+    "evidence": "JS call site on Genel Bilgiler; HTTP ASELSAN",
+    "status": "verified"
+  },
+  {
+    "id": "governance_item_history",
+    "group": "company_profile",
+    "method": "GET",
+    "path": "/tr/api/cgif/get-history/{mkkMemberOid}/{tableKey}/{itemId}",
+    "parameters": [
+      "tableKey: corporate governance form section, e.g. intanceFile_oda-50000_Shareholders",
+      "itemId: e.g. TheNumberOfInvestorMeetingsOrganisedByTheCompanyDuringTheYear"
+    ],
+    "response": "JSON array of {objId, pdId, itemId, itemValue, ...} for earlier filings of the item.",
+    "evidence": "Browser capture of the history button on Kurumsal Yönetim; HTTP",
+    "status": "verified"
+  },
+  {
+    "id": "governance_table_history",
+    "group": "company_profile",
+    "method": "GET",
+    "path": "/tr/api/cgif/get-history/cgif-table/{mkkMemberOid}/{tableKey}/{arg}",
+    "parameters": ["Three path values like governance_item_history; the last one is unconfirmed"],
+    "response": "Not confirmed.",
+    "evidence": "JS constant and call site",
+    "status": "candidate"
+  },
+  {
+    "id": "sustainability_item_history",
+    "group": "company_profile",
+    "method": "GET",
+    "path": "/tr/api/sustainability/get-history/{mkkMemberOid}/{tableKey}/{itemId}",
+    "parameters": ["Same call shape as governance_item_history in the JS; used on the Sürdürülebilirlik tab"],
+    "response": "Not confirmed.",
+    "evidence": "JS constant and call site",
+    "status": "candidate"
+  },
+  {
+    "id": "general_info_form_data",
+    "group": "company_profile",
+    "method": "GET",
+    "path": "/tr/api/company-detail/sgbf-data/{a}/{b}/{c}",
+    "parameters": ["Three path values; meaning unconfirmed"],
+    "response": "Not confirmed.",
+    "evidence": "JS constant and call site",
+    "status": "candidate"
+  },
+  {
+    "id": "company_profile_disclosures",
+    "group": "company_profile",
+    "method": "GET",
+    "path": "/tr/api/company-detail/disclosures/{a}/{b}",
+    "parameters": ["Two path values; mkkMemberOid with 365, 30, 1, ALL, Y and N all returned []"],
+    "response": "Not confirmed. The profile's Bildirimler tab is rendered on the server; use disclosure_members_by_criteria instead.",
+    "evidence": "JS constant and call site; HTTP",
+    "status": "candidate"
+  },
+  {
+    "id": "fund_filter_yfbf",
+    "group": "company_profile",
+    "method": "GET",
+    "path": "/tr/api/disclosure/filter/FILTERYFBF/{a}/{b}/{c}",
+    "parameters": ["Three path values; meaning unconfirmed"],
+    "response": "Not confirmed.",
+    "evidence": "JS constant and call site",
+    "status": "candidate"
+  },
+  {
+    "id": "fund_info_old_history",
+    "group": "company_profile",
+    "method": "GET",
+    "path": "/tr/api/yfbf/get-old-history",
+    "parameters": [],
+    "response": "Not confirmed. The constant has no call site in the downloaded bundles.",
+    "evidence": "JS constant",
+    "status": "candidate"
+  },
+  {
+    "id": "company_list_export",
+    "group": "directories",
+    "method": "GET",
+    "path": "/tr/api/company/generic/{format}/{memberType}/{state}",
+    "parameters": ["format: excel, word or pdf (pdf adds /{fileName}, e.g. sirketler-YK)", "memberType and state: see company_items"],
+    "response": "Company list as XLSX, Word or PDF.",
+    "evidence": "JS call site; HTTP excel/YK/A",
+    "status": "verified"
+  },
+  {
+    "id": "index_sector_market_export",
+    "group": "directories",
+    "method": "GET",
+    "path": "/tr/api/company/{list}/{format}",
+    "parameters": ["list: indices, sectors or markets", "format: excel, word or pdf (pdf adds /endeksler, /sektorler or /pazarlar)"],
+    "response": "Company list grouped by index, sector or market. indices/excel returned XLSX.",
+    "evidence": "JS call site; HTTP",
+    "status": "verified"
+  },
+  {
+    "id": "fund_list_export",
+    "group": "directories",
+    "method": "GET",
+    "path": "/tr/api/fund/generic/{format}/{fundType}/{state}",
+    "parameters": ["format: excel, word or pdf (pdf adds /fonlar-{fundType})", "fundType", "state: Y active"],
+    "response": "Fund list as XLSX, Word or PDF.",
+    "evidence": "JS call site; HTTP excel/BYF/Y",
+    "status": "verified"
+  },
+  {
+    "id": "bist_company_directory",
+    "group": "directories",
+    "method": "GET",
+    "path": "/tr/bist-sirketler",
+    "parameters": [],
+    "response": "HTML table with company code, title, city, auditor and profile links.",
+    "evidence": "https://www.kap.org.tr/tr/bist-sirketler",
+    "status": "verified"
+  },
+  {
+    "id": "company_directory",
+    "group": "directories",
+    "method": "GET",
+    "path": "/tr/sirketler/{category}",
+    "parameters": ["category: YK, PYS, BDK, DK, DCS, KVH, ALL, KSE"],
+    "response": "HTML company directory for the selected menu category.",
+    "evidence": "KAPSAM.md",
+    "status": "observed"
+  },
+  {
+    "id": "fund_directory",
+    "group": "directories",
+    "method": "GET",
+    "path": "/tr/YatirimFonlari/{category}",
+    "parameters": ["category: BYF, YF, EYF, OKS, YYF, VFF, KFF, GMF, GSF, PFF, TEYF, ALL"],
+    "response": "HTML directory of fund codes, titles, founders and profile links.",
+    "evidence": "https://www.kap.org.tr/tr/YatirimFonlari/BYF",
+    "status": "verified"
+  },
+  {
+    "id": "company_profile_pages",
+    "group": "directories",
+    "method": "GET",
+    "path": "/tr/{page}/{permaLink}",
+    "parameters": [
+      "page: sirket-bilgileri/ozet, sirket-bilgileri/genel, sirket-bildirimleri, cgif, kfif, sustainability, sirket-finansal-bilgileri",
+      "permaLink: from member_search, e.g. 866-aselsan-elektronik-sanayi-ve-ticaret-a-s"
+    ],
+    "response": "Server-rendered HTML tabs of the company profile.",
+    "evidence": "Browser, ASELSAN profile",
+    "status": "verified"
+  },
+  {
+    "id": "fund_profile_summary",
+    "group": "directories",
+    "method": "GET",
+    "path": "/tr/fon-bilgileri/ozet/{permaLink}",
+    "parameters": ["permaLink: fundPermaLink from fund_criteria"],
+    "response": "HTML fund profile.",
+    "evidence": "GLDTR profile; KAPSAM.md",
+    "status": "verified"
+  },
+  {
+    "id": "disclosure_page",
+    "group": "directories",
+    "method": "GET",
+    "path": "/tr/Bildirim/{disclosureIndex}",
+    "parameters": ["disclosureIndex"],
+    "response": "HTML disclosure page.",
+    "evidence": "PILOT.md",
+    "status": "verified"
+  },
+  {
+    "id": "index_sector_market_pages",
+    "group": "directories",
+    "method": "GET",
+    "path": "/tr/{Endeksler|Sektorler|Pazarlar}",
+    "parameters": ["optional query indice or market (Base64 value, e.g. indice=QklTVCAxMDA)"],
+    "response": "HTML directories filtered by index, sector or market.",
+    "evidence": "https://www.kap.org.tr/tr/Endeksler?indice=QklTVCAxMDA",
+    "status": "verified"
+  },
+  {
+    "id": "kap_about_menu",
+    "group": "site",
+    "method": "GET",
+    "path": "/tr/api/menu/about-pdp",
+    "parameters": [],
+    "response": "JSON navigation entries with menuTitle and menuUrl.",
+    "evidence": "HTTP; PILOT.md",
+    "status": "verified"
+  },
+  {
+    "id": "kap_footer_menu",
+    "group": "site",
+    "method": "GET",
+    "path": "/tr/api/menu/footer",
+    "parameters": [],
+    "response": "JSON footer links with menuTitle, menuUrl, menuOrder and menuLang.",
+    "evidence": "Browser network log",
+    "status": "verified"
+  },
+  {
+    "id": "kap_home_guidelines",
+    "group": "site",
+    "method": "GET",
+    "path": "/tr/api/home-data/guidelines",
+    "parameters": [],
+    "response": "JSON object with navigation records (menuTitle, menuUrl).",
+    "evidence": "HTTP; PILOT.md",
+    "status": "verified"
+  },
+  {
+    "id": "kap_home_announcements",
+    "group": "site",
+    "method": "GET",
+    "path": "/tr/api/home-data/announcements",
+    "parameters": [],
+    "response": "JSON navigation records with menuTitle, menuUrl and menuOrder.",
+    "evidence": "JS constant; earlier capture",
+    "status": "observed"
+  },
+  {
+    "id": "kap_home_banners",
+    "group": "site",
+    "method": "GET",
+    "path": "/tr/api/home-data/banners",
+    "parameters": [],
+    "response": "JSON banner metadata with objId, fileOrder, fileHeight and fileWidth.",
+    "evidence": "JS constant; earlier capture",
+    "status": "observed"
+  },
+  {
+    "id": "kap_home_popup",
+    "group": "site",
+    "method": "GET",
+    "path": "/tr/api/popup",
+    "parameters": [],
+    "response": "JSON array; empty in the captures.",
+    "evidence": "JS; earlier capture",
+    "status": "observed"
+  },
+  {
+    "id": "kap_about_document",
+    "group": "site",
+    "method": "GET",
+    "path": "/tr/api/about/content-file/{objId}",
+    "parameters": ["objId: document id from the about menu"],
+    "response": "Document bytes, e.g. the site guide PDF.",
+    "evidence": "KAPSAM.md links",
+    "status": "verified"
+  },
+  {
+    "id": "kap_about_publications",
+    "group": "site",
+    "method": "GET",
+    "path": "/tr/about/mevzuat-duyurular-ve-kilavuzlar/tab-content/{section}",
+    "parameters": ["section: duyurular, genel-mektuplar, mevzuatlar_ve_kilavuzlar"],
+    "response": "HTML lists with document links.",
+    "evidence": "KAPSAM.md",
+    "status": "observed"
+  },
+  {
+    "id": "kap_help_page",
+    "group": "site",
+    "method": "GET",
+    "path": "/tr/icerik/Diger/yardim",
+    "parameters": [],
+    "response": "HTML help page.",
+    "evidence": "https://www.kap.org.tr/tr/icerik/Diger/yardim",
+    "status": "verified"
+  }
+]
