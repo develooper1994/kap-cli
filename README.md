@@ -146,8 +146,20 @@ cargo clippy --workspace --all-targets -- -D warnings
 ```
 
 - CI ([ci.yml](.github/workflows/ci.yml)): biçim, clippy, rustdoc, üç işletim sisteminde testler, MSRV 1.89, Python paketi testleri, `cargo-deny` (güvenlik bildirimleri, lisanslar, kaynaklar), AddressSanitizer, Miri, altı hedefli fuzzing ([rust/fuzz](rust/fuzz)) ve kapsam ölçümü.
-- Sürüm ([release.yml](.github/workflows/release.yml)): `v*` etiketi beş hedef için ikili, Python wheel’leri ve sdist üretip GitHub sürümüne ekler; PyPI ve crates.io yayını depo ayarıyla açılır.
+- Sürüm ([release.yml](.github/workflows/release.yml)): `v*` etiketi beş hedef için ikili, Python wheel’leri ve sdist üretip GitHub sürümüne ekler; ayrıntılar aşağıdaki “Sürümleme” bölümünde.
 - Performans ölçümleri ve öğrenilenler: [PROFILING.md](PROFILING.md). Fikirler ve yol haritası: [IDEAS.md](IDEAS.md).
+
+## Sürümleme
+
+Sürüm numaraları [Anlamsal Sürümleme](https://semver.org/lang/tr/) (`MAJOR.MINOR.PATCH`, ön sürümler `-rc.1` gibi) kurallarını izler; 1.0’a kadar kırıcı değişiklikler MINOR numarayı artırır. Tek kaynak `rust/Cargo.toml` içindeki `[workspace.package] version` alanıdır: tüm crate’ler onu devralır, Python paketi maturin aracılığıyla aynı numarayı alır (`0.3.0-rc.1` PyPI’de `0.3.0rc1` olur), `kapetl.__version__` ve `User-Agent` derleme sırasında ondan üretilir. Değişiklikler [CHANGELOG.md](CHANGELOG.md) dosyasının `[Unreleased]` bölümüne yazılır.
+
+Yeni sürüm:
+
+1. `scripts/version.sh bump 0.3.0`: sürümü, yol bağımlılıklarını ve `Cargo.lock`’u günceller, `[Unreleased]` bölümünü `[0.3.0] - tarih` yapar.
+2. CHANGELOG’u gözden geçirip “Release v0.3.0” başlıklı bir PR açın; CI `scripts/version.sh check` ile tutarlılığı denetler.
+3. Birleştirdikten sonra `main` üzerinde `git tag -a v0.3.0 -m v0.3.0 && git push origin v0.3.0`.
+
+Etiket [release.yml](.github/workflows/release.yml) iş akışını başlatır: etiketin sürümle eşleştiğini denetler, ikilileri, wheel’leri ve sdist’i üretir, notları CHANGELOG’dan alan GitHub sürümünü yayımlar (`-` içeren sürümler ön sürüm olarak işaretlenir). PyPI yayını için PyPI’de bu iş akışına güvenilir yayıncı tanımı, depoda `pypi` ortamı ve `PUBLISH_PYPI=true` değişkeni; crates.io için `crates-io` ortamında `CARGO_REGISTRY_TOKEN` sırrı ve `PUBLISH_CRATES=true` değişkeni gerekir. İş akışı elle (`workflow_dispatch`) çalıştırıldığında her şeyi derler ama yayımlamaz.
 
 ## İnceleme kayıtları
 
