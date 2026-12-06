@@ -86,6 +86,12 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
         python: ["3.9", "3.13"]
+        # setup-python has no CPython 3.9 build for Ubuntu 26.04 (ubuntu-latest); the
+        # oldest supported Python (abi3-py39) is tested on the previous LTS image instead.
+        exclude:
+          - { os: ubuntu-latest, python: "3.9" }
+        include:
+          - { os: ubuntu-24.04, python: "3.9" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -162,9 +168,13 @@ jobs:
             xlsx|archive) cp tests/data/*.xlsx fuzz/corpus/${{ matrix.target }}/ ;;
             text) cp tests/data/*.html fuzz/corpus/${{ matrix.target }}/ ;;
           esac
+      # cargo-fuzz builds for the target it was itself compiled for unless told otherwise;
+      # the prebuilt binary install-action fetches is the musl one, and the sanitizers need
+      # glibc (musl links libc statically), so name the target.
       - name: fuzz
         run: >
-          cargo fuzz run ${{ matrix.target }} fuzz/corpus/${{ matrix.target }} --
+          cargo fuzz run --target x86_64-unknown-linux-gnu
+          ${{ matrix.target }} fuzz/corpus/${{ matrix.target }} --
           -max_total_time=${{ github.event_name == 'schedule' && 900 || 90 }} -rss_limit_mb=2048 -timeout=20
       - if: failure()
         uses: actions/upload-artifact@v4
