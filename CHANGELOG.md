@@ -10,6 +10,7 @@ Bu dosya [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) biçimini, 
 - `kapetl query disclosures` ile simge ve tarih aralığına göre salt okunur yerel bildirim sorgusu ve `serve --local` kipinde buna karşılık gelen `GET /v1/datasets/disclosures` uç noktası.
 - `status --local` ve `GET /v1/status`: arşivi oluşturmadan veya değiştirmeden sürümlü bildirim arşivi durumu.
 - `update disclosures` ve `backfill disclosures`: yalnızca şirket bildirim başlıklarını yükler ve JSON sonuç makbuzu üretir.
+- Sürümlü yerel durum, başarıyla tamamlanan son kapsamlı bildirim yükleme girişiminin sonucunu ve UTC zamanını gösterir.
 
 ## [0.3.0] - 2026-12-06
 

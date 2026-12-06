@@ -9,11 +9,11 @@ use clap::Subcommand;
 use jiff::{civil::Date, ToSpan};
 use kapetl_net::{api, KapClient};
 use kapetl_store::Store;
-use rusqlite::{Connection, OpenFlags};
+use rusqlite::{Connection, OpenFlags, Transaction, TransactionBehavior};
 use serde_json::{json, Value};
 
 use crate::pipeline::{Pipeline, DISCLOSURE_START};
-use crate::query::{check_schema, date_range};
+use crate::query::{check_schema, date_range, DATASET};
 
 const RECENT_DAYS: i64 = 30;
 
@@ -90,9 +90,13 @@ impl Request {
                 for row in &rows {
                     validate_row(row, first, stop)?;
                 }
-                // The existing loader commits this entire window in a savepoint, or rolls it
-                // back on storage failure. It does not know how many records actually changed.
-                store.upsert_disclosures(&rows)?;
+                if stop == self.to {
+                    // Fetch and validation have completed before taking the writer lock.
+                    finish(store, &rows)?;
+                } else {
+                    // Earlier windows are independently durable.
+                    store.upsert_disclosures(&rows)?;
+                }
                 Ok(())
             })();
             if let Err(error) = result {
@@ -124,7 +128,7 @@ impl Request {
 impl Run<'_> {
     pub(crate) fn receipt(&self) -> Value {
         json!({
-            "dataset": "disclosures",
+            "dataset": DATASET,
             "requested_range": {
                 "from": self.request.from.to_string(),
                 "to": self.request.to.to_string(),
@@ -134,6 +138,28 @@ impl Run<'_> {
             "newly_covered_days": null,
         })
     }
+}
+
+fn finish(store: &Store, rows: &[Value]) -> Result<()> {
+    let tx = Transaction::new_unchecked(store.conn(), TransactionBehavior::Immediate)?;
+    store.upsert_disclosures(rows)?;
+    // This optional table belongs to canonical ingestion only. The marker and final
+    // window are committed together, with the last successful commit taking precedence.
+    tx.execute_batch(
+        "CREATE TABLE IF NOT EXISTS local_ingestion_last_run (
+            dataset TEXT PRIMARY KEY NOT NULL,
+            outcome TEXT NOT NULL CHECK (outcome IN ('current', 'updated')),
+            at_utc TEXT NOT NULL
+        )",
+    )?;
+    tx.execute(
+        "INSERT INTO local_ingestion_last_run (dataset, outcome, at_utc)
+         VALUES (?1, 'updated', strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+         ON CONFLICT(dataset) DO UPDATE SET outcome = excluded.outcome, at_utc = excluded.at_utc",
+        [DATASET],
+    )?;
+    tx.commit()?;
+    Ok(())
 }
 
 // Before the writable Store can initialize/migrate anything, distinguish a new/empty DB
@@ -237,6 +263,114 @@ mod tests {
                 .count("disclosures")
                 .unwrap(),
             1
+        );
+    }
+
+    #[test]
+    fn completion_is_durable_and_empty_attempts_record_no_coverage() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("kap.sqlite");
+        let request = Request::recent(date(2026, 12, 6));
+        let (_, transport, client) = setup();
+        let store = Store::open(&path).unwrap();
+        assert!(crate::query::status(&path).unwrap()["last_run"].is_null());
+
+        push(&transport, json!([]));
+        let run = request.apply(&store, &client);
+        assert_eq!(run.receipt()["outcome"], "updated");
+        drop(store);
+        // Reopen independently rather than trusting the writer connection.
+        let status = crate::query::status(&path).unwrap();
+        assert!(status["coverage_days"].is_null());
+        assert_eq!(status["last_run"]["outcome"], "updated");
+        let stamp = status["last_run"]["at_utc"].as_str().unwrap();
+        assert_eq!(stamp.len(), 20);
+        assert!(stamp.ends_with('Z'));
+        stamp.parse::<jiff::Timestamp>().unwrap();
+
+        // Hold a separate connection's uncommitted update; read status through another.
+        let writer = Store::open(&path).unwrap();
+        let txn =
+            Transaction::new_unchecked(writer.conn(), TransactionBehavior::Immediate).unwrap();
+        txn.execute(
+            "UPDATE local_ingestion_last_run SET at_utc = '2099-01-01T00:00:00Z' WHERE dataset = ?1",
+            [DATASET],
+        )
+        .unwrap();
+        assert_eq!(crate::query::status(&path).unwrap(), status);
+        txn.commit().unwrap();
+        assert_eq!(
+            crate::query::status(&path).unwrap()["last_run"]["at_utc"],
+            "2099-01-01T00:00:00Z"
+        );
+
+        // The next real completion must supersede that later timestamp by commit order.
+        let next_writer = Store::open(&path).unwrap();
+        push(&transport, json!([row(33, "06.12.2026 07:00:00")]));
+        assert!(request.apply(&next_writer, &client).error.is_none());
+        let next = crate::query::status(&path).unwrap();
+        assert_ne!(next["last_run"]["at_utc"], "2099-01-01T00:00:00Z");
+        assert_eq!(next_writer.count("disclosures").unwrap(), 1);
+    }
+
+    #[test]
+    fn final_commit_failure_rolls_back_final_rows_and_keeps_prior_success() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("kap.sqlite");
+        let store = Store::open(&path).unwrap();
+        let (_, transport, client) = setup();
+        // Seed a known prior completion and make subsequent evidence writes fail at COMMIT.
+        finish(&store, &[]).unwrap();
+        store
+            .conn()
+            .execute_batch(
+                "UPDATE local_ingestion_last_run SET at_utc = '2020-01-01T00:00:00Z';
+             CREATE TABLE test_parent (id INTEGER PRIMARY KEY);
+             CREATE TABLE test_child (
+                parent_id INTEGER REFERENCES test_parent(id) DEFERRABLE INITIALLY DEFERRED
+             );
+             CREATE TRIGGER test_fail_completion AFTER UPDATE ON local_ingestion_last_run
+             BEGIN INSERT INTO test_child (parent_id) VALUES (17); END;",
+            )
+            .unwrap();
+        let request = Request::historical("2024-01-01", "2024-04-02", date(2026, 12, 6)).unwrap();
+        push(&transport, json!([row(1, "31.03.2024 23:59:59")]));
+        push(&transport, json!([row(2, "01.04.2024 08:00:00")]));
+        let run = request.apply(&store, &client);
+        assert_eq!(run.receipt()["outcome"], "partial");
+        assert!(run.error.unwrap().to_string().contains("disclosure window"));
+        assert!(store.conn().is_autocommit());
+        drop(store);
+
+        let reopened = Store::open(&path).unwrap();
+        let ids = reopened
+            .query("SELECT disclosure_index FROM disclosures", &[])
+            .unwrap();
+        assert_eq!(ids[0]["disclosure_index"], 1);
+        assert_eq!(ids.len(), 1);
+        assert_eq!(
+            crate::query::status(&path).unwrap()["last_run"]["at_utc"],
+            "2020-01-01T00:00:00Z"
+        );
+
+        // Also fail the marker statement itself on a single-window (no credited units) attempt.
+        reopened
+            .conn()
+            .execute_batch(
+                "DROP TRIGGER test_fail_completion;
+             CREATE TRIGGER test_fail_marker AFTER UPDATE ON local_ingestion_last_run
+             BEGIN SELECT RAISE(ABORT, 'simulated metadata failure'); END;",
+            )
+            .unwrap();
+        let recent = Request::recent(date(2026, 12, 6));
+        push(&transport, json!([row(3, "06.12.2026 08:00:00")]));
+        let run = recent.apply(&reopened, &client);
+        assert_eq!(run.receipt()["outcome"], "failed");
+        assert!(run.error.is_some());
+        assert_eq!(reopened.count("disclosures").unwrap(), 1);
+        assert_eq!(
+            crate::query::status(&path).unwrap()["last_run"]["at_utc"],
+            "2020-01-01T00:00:00Z"
         );
     }
 

@@ -422,4 +422,52 @@ fn canonical_status_matches_across_cli_and_http_without_claiming_coverage() {
     assert_eq!(legacy["state"]["disclosures.companies.from"], "2026-01-01");
     assert_eq!(legacy["recent_runs"].as_array().unwrap().len(), 4);
     assert!(legacy.get("coverage_days").is_none());
+
+    {
+        let conn = rusqlite::Connection::open(&path).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE local_ingestion_last_run (
+               dataset TEXT PRIMARY KEY NOT NULL, outcome TEXT NOT NULL, at_utc TEXT NOT NULL
+             );
+             INSERT INTO local_ingestion_last_run VALUES ('other', 'updated', '2026-12-01T12:00:00Z');",
+        ).unwrap();
+        let (_, body) = request(addr, "GET", "/v1/status");
+        assert_eq!(body, expected); // Missing disclosure evidence is not another dataset's run.
+        conn.execute(
+            "INSERT INTO local_ingestion_last_run VALUES ('disclosures', 'updated', '2026-12-03T12:00:00Z')",
+            [],
+        ).unwrap();
+    }
+    let before = std::fs::read(&path).unwrap();
+    let (headers, body) = request(addr, "GET", "/v1/status");
+    assert!(headers.contains(" 200 "));
+    assert!(body["coverage_days"].is_null());
+    assert_eq!(
+        body["last_run"],
+        json!({"outcome":"updated","at_utc":"2026-12-03T12:00:00Z"})
+    );
+    let output = status(&["--local", "--format", "json"]);
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        serde_json::from_slice::<Value>(&output.stdout).unwrap(),
+        body
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+
+    {
+        let conn = rusqlite::Connection::open(&path).unwrap();
+        conn.execute(
+            "UPDATE local_ingestion_last_run SET at_utc = '2026-12-03T13:00:00+01:00'
+             WHERE dataset = 'disclosures'",
+            [],
+        )
+        .unwrap();
+    }
+    let (headers, body) = request(addr, "GET", "/v1/status");
+    assert!(headers.contains(" 500 "));
+    assert_eq!(body["code"], "archive_error");
+    let output = status(&["--local"]);
+    assert!(!output.status.success(), "{output:?}");
+    assert!(output.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("archive_error"));
 }
