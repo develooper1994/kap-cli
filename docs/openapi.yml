@@ -89,7 +89,7 @@ paths:
       summary: Read local disclosure archive status
       responses:
         '200':
-          description: Local status; untracked coverage and runs are null
+          description: Local status and the most recent completed canonical ingestion, if recorded
           content:
             application/json:
               schema:
@@ -236,8 +236,16 @@ components:
         last_run:
           type: object
           nullable: true
-          enum: [null]
-          description: Currently null because trustworthy dataset-specific runs are not tracked.
+          description: Last completed canonical scoped attempt by commit order, or null if none was recorded.
+          required: [outcome, at_utc]
+          properties:
+            outcome:
+              type: string
+              enum: [current, updated]
+            at_utc:
+              type: string
+              format: date-time
+              description: UTC completion timestamp at second precision, with a literal Z suffix.
     ProblemCode:
       type: string
       enum: [not_found, method_not_allowed, invalid_query, archive_missing, archive_error, row_limit]

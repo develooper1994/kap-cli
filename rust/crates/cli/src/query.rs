@@ -9,13 +9,13 @@ use std::time::Duration;
 use anyhow::{ensure, Context, Result};
 use clap::Subcommand;
 use jiff::civil::Date;
-use rusqlite::{params, Connection, OpenFlags};
+use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
 use serde_json::{json, Value};
 use tiny_http::{Header, Method, Request, Response, Server};
 
 use crate::read::BILDIRIM_URL;
 
-const DATASET: &str = "disclosures";
+pub(crate) const DATASET: &str = "disclosures";
 const MAX_DAYS: i64 = 3_660;
 const MAX_ROWS: usize = 1_000;
 const DATASET_PATH: &str = "/v1/datasets/disclosures";
@@ -209,16 +209,50 @@ pub(crate) fn check_schema(conn: &Connection) -> Result<(), LocalError> {
 }
 
 pub(crate) fn status(path: &Path) -> Result<Value, LocalError> {
-    check_schema(&reader(path)?)?;
-    // The stream watermarks are not per-symbol/day coverage. Generic runs lack stream and
-    // date scope, and a successful run may have done no work. Neither is reliable here.
+    let conn = reader(path)?;
+    // Schema detection and evidence lookup must use the same read-only snapshot.
+    let tx = conn.unchecked_transaction()?;
+    check_schema(&tx)?;
+    let last_run = read_last_run(&tx)?;
+    tx.commit()?;
     Ok(json!({
         "api_version": "v1",
         "dataset": DATASET,
         "source": "local",
         "coverage_days": null,
-        "last_run": null,
+        "last_run": last_run,
     }))
+}
+
+fn read_last_run(conn: &Connection) -> Result<Value, LocalError> {
+    let object: Option<String> = conn
+        .query_row(
+            "SELECT type FROM sqlite_schema WHERE name = 'local_ingestion_last_run'",
+            [],
+            |row| row.get(0),
+        )
+        .optional()?;
+    match object.as_deref() {
+        None => return Ok(Value::Null),
+        Some("table") => {}
+        _ => return Err(LocalError::Archive),
+    }
+    let mut stmt =
+        conn.prepare("SELECT outcome, at_utc FROM local_ingestion_last_run WHERE dataset = ?1")?;
+    let mut matches = stmt.query([DATASET])?;
+    let Some(row) = matches.next()? else {
+        return Ok(Value::Null);
+    };
+    let outcome: String = row.get(0)?;
+    let at_utc: String = row.get(1)?;
+    let stamp: jiff::Timestamp = at_utc.parse().map_err(|_| LocalError::Archive)?;
+    if !matches!(outcome.as_str(), "current" | "updated")
+        || at_utc != stamp.strftime("%Y-%m-%dT%H:%M:%SZ").to_string()
+        || matches.next()?.is_some()
+    {
+        return Err(LocalError::Archive);
+    }
+    Ok(json!({"outcome": outcome, "at_utc": at_utc}))
 }
 
 pub(crate) fn date_range(from: &str, to: &str) -> Result<(Date, Date), LocalError> {

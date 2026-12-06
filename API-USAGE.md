@@ -42,9 +42,12 @@ without an archive, but a dataset request then returns HTTP 503
 `application/problem+json`. Do not pass `--live` with `--local`. Existing
 unversioned endpoints remain available from the legacy `serve` mode below.
 The same status is available with `kapetl --db kap.sqlite status --local --format json`.
-It reports `coverage_days: null` and `last_run: null` because the current
-disclosures archive does not track verified coverage days or dataset-specific
-completed runs. Those values do not imply zero covered days or no ETL jobs.
+It reports `coverage_days: null` because verified day coverage is not tracked.
+`last_run` is `null` until a canonical `update disclosures` or
+`backfill disclosures` attempt completes and records its outcome and UTC time.
+The last successful commit wins; failed or partial attempts and legacy runs do
+not replace that record. This is evidence that a scoped attempt completed,
+not a claim about dataset freshness, calendar coverage, or changed rows.
 Missing or incompatible archives return the same typed errors as dataset queries.
 
 See the [shared CLI contract](https://github.com/develooper1994/tefas-cli/issues/22).
