@@ -118,10 +118,7 @@ impl<'a> Query<'a> {
         {
             return Err(LocalError::Input);
         }
-        let days = date(from)?.duration_until(date(to)?).as_secs() / 86_400 + 1;
-        if !(1..=MAX_DAYS).contains(&days) {
-            return Err(LocalError::Input);
-        }
+        date_range(from, to)?;
         Ok(Self {
             symbol: symbol.to_ascii_uppercase(),
             from,
@@ -205,10 +202,14 @@ fn reader(path: &Path) -> Result<Connection, LocalError> {
     Ok(conn)
 }
 
-pub(crate) fn status(path: &Path) -> Result<Value, LocalError> {
-    let conn = reader(path)?;
+pub(crate) fn check_schema(conn: &Connection) -> Result<(), LocalError> {
     // Preparing the real query checks the disclosure schema without scanning rows.
     conn.prepare(DISCLOSURE_QUERY)?;
+    Ok(())
+}
+
+pub(crate) fn status(path: &Path) -> Result<Value, LocalError> {
+    check_schema(&reader(path)?)?;
     // The stream watermarks are not per-symbol/day coverage. Generic runs lack stream and
     // date scope, and a successful run may have done no work. Neither is reliable here.
     Ok(json!({
@@ -218,6 +219,15 @@ pub(crate) fn status(path: &Path) -> Result<Value, LocalError> {
         "coverage_days": null,
         "last_run": null,
     }))
+}
+
+pub(crate) fn date_range(from: &str, to: &str) -> Result<(Date, Date), LocalError> {
+    let (from, to) = (date(from)?, date(to)?);
+    let days = from.duration_until(to).as_secs() / 86_400 + 1;
+    if !(1..=MAX_DAYS).contains(&days) {
+        return Err(LocalError::Input);
+    }
+    Ok((from, to))
 }
 
 fn date(text: &str) -> Result<Date, LocalError> {

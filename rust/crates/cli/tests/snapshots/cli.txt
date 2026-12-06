@@ -9,6 +9,10 @@ kapetl attachments
   --ext
   --limit default=100
   --since
+kapetl backfill
+kapetl backfill disclosures
+  --from required
+  --to required
 kapetl build
   --details default=0
   --force flag
@@ -147,3 +151,4 @@ kapetl update (alias run)
   --details default=500
   --no-funds flag
   --statements default=50
+kapetl update (alias run) disclosures
