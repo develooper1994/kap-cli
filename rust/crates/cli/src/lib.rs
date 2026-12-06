@@ -24,6 +24,34 @@ pub use kapetl_types as types;
 
 use std::path::PathBuf;
 
+pub(crate) struct Capabilities {
+    product: &'static str,
+    api_version: &'static str,
+    read_source: &'static str,
+    datasets: &'static [&'static str],
+    operations: &'static [&'static str],
+}
+
+impl Capabilities {
+    pub(crate) fn to_json(&self) -> serde_json::Value {
+        serde_json::json!({
+            "product": self.product,
+            "api_version": self.api_version,
+            "read_source": self.read_source,
+            "datasets": self.datasets,
+            "operations": self.operations,
+        })
+    }
+}
+
+pub(crate) const CAPABILITIES: Capabilities = Capabilities {
+    product: "kap",
+    api_version: "v1",
+    read_source: "local",
+    datasets: &[],
+    operations: &["getCapabilities"],
+};
+
 /// `$KAPETL_DB` if set, else `<platform data dir>/kapetl/kap.sqlite`
 /// (e.g. `%APPDATA%\kapetl\kap.sqlite`, `~/.local/share/kapetl/kap.sqlite`).
 pub fn default_db_path() -> PathBuf {

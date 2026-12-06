@@ -99,3 +99,29 @@ fn template_accepts_any_letter_case() {
     ]);
     assert!(parsed.is_ok());
 }
+
+#[test]
+fn capabilities_emit_json_without_opening_a_database() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("untouched").join("kap.sqlite");
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_kapetl"))
+        .arg("--db")
+        .arg(&db)
+        .args(["capabilities", "--format", "json"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert!(output.stderr.is_empty());
+    assert!(!db.parent().unwrap().exists());
+    let response: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(
+        response,
+        serde_json::json!({
+            "product": "kap",
+            "api_version": "v1",
+            "read_source": "local",
+            "datasets": [],
+            "operations": ["getCapabilities"],
+        })
+    );
+}

@@ -17,7 +17,11 @@ use kapetl_store::Store;
 use crate::pipeline::today;
 use crate::read;
 
-pub const ENDPOINTS: [(&str, &str); 11] = [
+pub const ENDPOINTS: [(&str, &str); 12] = [
+    (
+        "/v1/capabilities",
+        "versioned, machine-readable capability discovery",
+    ),
     ("/status", "what is loaded"),
     ("/sources", "where each table's data comes from"),
     ("/find?q=türk hava&limit=20", "resolve names to codes"),
@@ -85,6 +89,8 @@ fn route(
             .iter()
             .map(|(e, d)| json!({"endpoint": e, "about": d}))
             .collect::<Vec<_>>())),
+        // Advertise only implemented v1 operations, not legacy reads or planned routes.
+        "/v1/capabilities" => Ok(crate::CAPABILITIES.to_json()),
         "/status" => read::status(store, db).map_err(fail),
         "/sources" => read::sources(store).map(|r| json!(r)).map_err(fail),
         "/find" => read::find(store, need("q")?, num(p, "limit", 20) as usize)
@@ -179,6 +185,31 @@ pub fn serve(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn capabilities_match_v1_contract_without_using_upstream() {
+        let store = Store::open_in_memory().unwrap();
+        let db = Path::new("unused.sqlite");
+        let params = HashMap::new();
+        let client = KapClient::builder()
+            .transport(std::sync::Arc::new(kapetl_net::mock::MockTransport::new()))
+            .retries(0)
+            .build();
+        let expected = json!({
+            "product": "kap",
+            "api_version": "v1",
+            "read_source": "local",
+            "datasets": [],
+            "operations": ["getCapabilities"],
+        });
+        for transport in [None, Some(&client)] {
+            assert_eq!(
+                route(&store, db, transport, "/v1/capabilities", &params).unwrap(),
+                expected
+            );
+        }
+        assert_eq!(client.requests(), 0);
+    }
 
     #[test]
     fn routes_on_an_empty_database() {

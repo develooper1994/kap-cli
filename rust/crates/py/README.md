@@ -34,6 +34,52 @@ db.query("SELECT count(*) AS n FROM statement_cells")   # read-only SQL
 
 Rows come back as lists of `dict`, ready for `pandas.DataFrame`. Failures raise `kapetl.KapError`; rate limiting by the site raises `kapetl.BlockedError`.
 
+## Offline CLI and HTTP quickstart for agents
+
+Use a disposable database to try the installed command without contacting KAP.
+These commands use Bash, Python's standard library and curl. The fixture below
+is synthetic; it does not contain real financial data.
+
+```bash
+kapetl capabilities --format json               # no database or KAP connection
+db="$(mktemp -d)/demo.sqlite"
+kapetl --db "$db" init
+python - "$db" <<'PYTHON'
+import sqlite3
+import sys
+
+with sqlite3.connect(sys.argv[1]) as db:
+    db.execute(
+        "INSERT INTO companies (mkk_member_oid, title, stock_code) VALUES (?, ?, ?)",
+        ("release-smoke", "ASELSAN SMOKE FIXTURE", "ASELS"),
+    )
+PYTHON
+kapetl --db "$db" find aselsan --format json
+kapetl --db "$db" serve
+```
+
+The server listens on `127.0.0.1:8765` by default. Keep it on loopback and do
+not pass `--live` for this example. In another terminal:
+
+```bash
+curl -fsS http://127.0.0.1:8765/v1/capabilities
+curl -fsS http://127.0.0.1:8765/status
+curl -fsSG http://127.0.0.1:8765/find --data-urlencode 'q=aselsan' --data-urlencode 'limit=3'
+```
+
+The CLI and HTTP capability responses are identical. The response declares product `kap`, API version `v1`, read source
+`local`, and the `getCapabilities` operation. Its `datasets` list is currently
+empty: versioned dataset queries are not yet implemented. The existing
+`/status` and `/find` routes are unversioned and still work. The search should
+return the synthetic `ASELS` record. Stop the server with Ctrl+C when finished.
+
+In automation, choose explicit argument arrays, parse JSON only after checking
+the exit code or HTTP status, and set a timeout. A local result describes the
+contents of that database, not what was most recently published at KAP. The
+local route catalogue is `GET /`; the repository's `API.md` inventories the
+upstream KAP site instead. To refresh real data, run a separate `kapetl update`
+job; it contacts KAP, unlike the fixture and local queries above.
+
 ## More
 
 The full documentation is in Turkish: [README](https://github.com/develooper1994/kap-cli#readme), including the database tables, the read-only JSON API (`kapetl serve`), access limits and the stability promise. kapetl is not affiliated with KAP, MKK or Borsa İstanbul; use of KAP content is subject to KAP's terms.
