@@ -4,6 +4,18 @@ Bu dosya [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) biçimini, 
 
 ## [Unreleased]
 
+### Değişti
+
+- `check --bundle`, sitenin betiklerinde bilinmeyen bir API yolu bulduğunda da 2 ile çıkar (`site-watch` bunu zaten sorun sayıyordu).
+- `items --template` büyük/küçük harf ayırmaz (`finance` = `FINANCE`).
+- Python: uzun ağ işleri (`build`, `update`, `reference`, `details`, `latest`) ve `load_archive` GIL’i bırakır.
+- PyPI ve crates.io sayfaları kısa bir İngilizce README gösterir; Python kullanımı Türkçe README’ye taşındı.
+
+### Eklendi
+
+- Sık hatalar için çözüm önerisi (komut satırında ve Python hata mesajlarında): ağ yok, veritabanı başka bir program tarafından kilitli, KAP istekleri sınırlıyor.
+- `--period`/`--periods` yardım metinleri kabul edilen yazımları listeler; README’de dönem yazımları ve kullanımdan kaldırma kuralı.
+
 ## [0.2.0] - 2026-12-06
 
 İlk etiketli sürüm. 0.1, etiketlenmemiş Python uygulamasıydı.

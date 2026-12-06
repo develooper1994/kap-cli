@@ -8,7 +8,7 @@ repository.workspace = true
 keywords.workspace = true
 categories.workspace = true
 description = "Browserless ETL for public KAP (kap.org.tr) data into an offline SQLite database"
-readme = "../../../README.md"
+readme = "../py/README.md"
 
 [lib]
 path = "src/lib.rs"

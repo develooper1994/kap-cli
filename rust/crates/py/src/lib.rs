@@ -30,7 +30,10 @@ create_exception!(
 );
 
 fn err(error: anyhow::Error) -> PyErr {
-    let message = format!("{error:#}");
+    let mut message = format!("{error:#}");
+    if let Some(hint) = pipeline::hint(&error) {
+        message = format!("{message} {hint}");
+    }
     if pipeline::is_blocked(&error) {
         BlockedError::new_err(message)
     } else {
@@ -56,11 +59,26 @@ struct Database {
 }
 
 impl Database {
-    fn client(&self) -> KapClient {
-        KapClient::builder()
-            .lang(self.lang.parse().unwrap_or_default())
-            .min_interval(Duration::from_secs_f64(self.interval.max(0.0)))
-            .build()
+    /// Run a long job without holding the GIL, so other Python threads keep running. The job
+    /// gets its own connection to the same file (and a KAP client when `online`).
+    fn detached<T: Send>(
+        &self,
+        py: Python<'_>,
+        online: bool,
+        verbose: bool,
+        job: impl FnOnce(&Pipeline) -> anyhow::Result<T> + Send,
+    ) -> PyResult<T> {
+        let (path, interval, lang) = (self.path.clone(), self.interval, self.lang.clone());
+        py.detach(move || {
+            let store = Store::open(&path)?;
+            let client = online.then(|| client(interval, &lang));
+            job(&Pipeline::new(
+                &store,
+                client.as_ref(),
+                Self::quiet(verbose),
+            ))
+        })
+        .map_err(err)
     }
 
     fn quiet(verbose: bool) -> pipeline::Log {
@@ -189,28 +207,28 @@ impl Database {
     /// Newest disclosures live from KAP (also stored).
     #[pyo3(signature = (limit=50))]
     fn latest<'py>(&self, py: Python<'py>, limit: usize) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.client();
-        to_py(
-            py,
-            &read::latest_live(&client, Some(&self.store), limit).map_err(err)?,
-        )
+        let rows = self.detached(py, true, false, |p| {
+            read::latest_live(p.client()?, Some(p.store), limit)
+        })?;
+        to_py(py, &rows)
     }
 
     /// Load a statement ZIP from disk (offline); returns the number of statements.
     #[pyo3(signature = (path, force=false, verbose=false))]
-    fn load_archive(&self, path: PathBuf, force: bool, verbose: bool) -> PyResult<i64> {
-        Pipeline::new(&self.store, None, Self::quiet(verbose))
-            .load_archive_file(&path, force)
-            .map_err(err)
+    fn load_archive(
+        &self,
+        py: Python<'_>,
+        path: PathBuf,
+        force: bool,
+        verbose: bool,
+    ) -> PyResult<i64> {
+        self.detached(py, false, verbose, |p| p.load_archive_file(&path, force))
     }
 
     /// Companies, funds, groups, sectors, subjects (network).
     #[pyo3(signature = (verbose=false))]
-    fn reference(&self, verbose: bool) -> PyResult<i64> {
-        let client = self.client();
-        Pipeline::new(&self.store, Some(&client), Self::quiet(verbose))
-            .reference()
-            .map_err(err)
+    fn reference(&self, py: Python<'_>, verbose: bool) -> PyResult<i64> {
+        self.detached(py, true, verbose, |p| p.reference())
     }
 
     /// The daily incremental run (network). Returns a summary dict.
@@ -223,9 +241,8 @@ impl Database {
         funds: bool,
         verbose: bool,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.client();
-        let p = Pipeline::new(&self.store, Some(&client), Self::quiet(verbose));
-        to_py(py, &p.update(details, statements, funds).map_err(err)?)
+        let summary = self.detached(py, true, verbose, |p| p.update(details, statements, funds))?;
+        to_py(py, &summary)
     }
 
     /// Create or extend the offline database (network, resumable).
@@ -252,28 +269,37 @@ impl Database {
             None => (since.year() as i64..=today.year() as i64).collect(),
         };
         let periods = names::periods(periods).map_err(|e| err(e.into()))?;
-        let client = self.client();
-        let p = Pipeline::new(&self.store, Some(&client), Self::quiet(verbose));
-        to_py(
-            py,
-            &p.build(since, &years, &periods, funds, details, force, None)
-                .map_err(err)?,
-        )
+        let summary = self.detached(py, true, verbose, |p| {
+            p.build(since, &years, &periods, funds, details, force, None)
+        })?;
+        to_py(py, &summary)
     }
 
     /// Disclosure text and attachment lists for loaded disclosures (network).
     #[pyo3(signature = (limit=200, since=None, verbose=false))]
-    fn details(&self, limit: usize, since: Option<&str>, verbose: bool) -> PyResult<i64> {
-        let client = self.client();
+    fn details(
+        &self,
+        py: Python<'_>,
+        limit: usize,
+        since: Option<&str>,
+        verbose: bool,
+    ) -> PyResult<i64> {
         let since = since.map(pipeline::parse_date).transpose().map_err(err)?;
-        Pipeline::new(&self.store, Some(&client), Self::quiet(verbose))
-            .details(&DetailFilter {
+        self.detached(py, true, verbose, |p| {
+            p.details(&DetailFilter {
                 limit: (limit > 0).then_some(limit),
                 since,
                 ..Default::default()
             })
-            .map_err(err)
+        })
     }
+}
+
+fn client(interval: f64, lang: &str) -> KapClient {
+    KapClient::builder()
+        .lang(lang.parse().unwrap_or_default())
+        .min_interval(Duration::from_secs_f64(interval.max(0.0)))
+        .build()
 }
 
 /// Parse one statement file (the XLS that KAP serves, really HTML) into

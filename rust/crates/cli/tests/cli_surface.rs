@@ -86,3 +86,16 @@ fn command_line_matches_snapshot() {
          renaming is a breaking change) and run UPDATE_SNAPSHOTS=1 cargo test -p kapetl --test cli_surface"
     );
 }
+
+#[test]
+fn template_accepts_any_letter_case() {
+    let parsed = kapetl::cli::command().try_get_matches_from([
+        "kapetl",
+        "items",
+        "--year",
+        "2025",
+        "--template",
+        "finance",
+    ]);
+    assert!(parsed.is_ok());
+}

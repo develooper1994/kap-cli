@@ -94,6 +94,7 @@ enum Command {
         /// Statement years: 2020-2026 or "son 3" [default: from --since]
         #[arg(long)]
         years: Option<String>,
+        /// 3 aylık, 6 aylık, 9 aylık, yıllık (or 1-4, q1-q4), a range (1-3), a list (3 aylık,yıllık) or tümü
         #[arg(long, default_value = "tümü")]
         periods: String,
         /// Also load the text of the newest N disclosures
@@ -185,6 +186,7 @@ enum Command {
         /// 2025, 2023-2025 or "son 3"
         #[arg(long)]
         year: Option<String>,
+        /// 3 aylık, 6 aylık, 9 aylık, yıllık (or 1-4, q1-q4), a range (1-3), a list (3 aylık,yıllık) or tümü
         #[arg(long, default_value = "tümü")]
         period: String,
         /// Only filings without stored statements
@@ -206,13 +208,14 @@ enum Command {
         select: Select,
         #[arg(long)]
         year: String,
+        /// 3 aylık, 6 aylık, 9 aylık, yıllık (or 1-4, q1-q4), a range (1-3), a list (3 aylık,yıllık) or tümü
         #[arg(long, default_value = "yıllık")]
         period: String,
         /// Item names or ids, e.g. "Toplam Varlıklar,Hasılat"
         #[arg(long)]
         item: Option<String>,
-        /// Statement template
-        #[arg(long, default_value = "GENERAL", value_parser = ["GENERAL", "FINANCE", "INSURANCE"])]
+        /// Statement template (any letter case)
+        #[arg(long, default_value = "GENERAL", value_parser = ["GENERAL", "FINANCE", "INSURANCE"], ignore_case = true)]
         template: String,
         #[arg(long, default_value_t = 25)]
         batch: usize,
@@ -245,6 +248,7 @@ enum Command {
         select: Select,
         #[arg(long)]
         year: Option<String>,
+        /// 3 aylık, 6 aylık, 9 aylık, yıllık (or 1-4, q1-q4), a range (1-3), a list (3 aylık,yıllık) or tümü
         #[arg(long, default_value = "yıllık")]
         period: String,
         #[arg(long, default_value = "kap_files")]
@@ -325,7 +329,7 @@ enum Command {
     },
     /// Verify that the KAP calls still work (site changes)
     Check {
-        /// Also compare API paths in the site's scripts with the known list
+        /// Also compare API paths in the site's scripts with the known list (new paths fail the check)
         #[arg(long)]
         bundle: bool,
         #[command(flatten)]
@@ -447,8 +451,8 @@ where
                 return 0; // output piped into head or similar
             }
             eprintln!("error: {error:#}");
-            if pipeline::is_blocked(&error) {
-                eprintln!("Wait a while and run the same command again; finished parts are kept.");
+            if let Some(hint) = pipeline::hint(&error) {
+                eprintln!("{hint}");
             }
             1
         }
@@ -627,6 +631,7 @@ fn dispatch(command: Command, db: &Path, store: &Store, p: &Pipeline) -> Result<
             template,
             batch,
         } => {
+            let template = template.to_uppercase();
             let chosen = select.selection().resolve(store)?;
             let item_ids = match &item {
                 Some(text) => {
@@ -797,12 +802,14 @@ fn dispatch(command: Command, db: &Path, store: &Store, p: &Pipeline) -> Result<
                 .filter_map(|v| v.as_object().cloned())
                 .collect();
             print_rows(&results, out.format)?;
-            if bundle {
-                print_json(&check::bundle_diff(client))?;
-            }
-            let ok = results
+            let mut ok = results
                 .iter()
                 .all(|r| r.get("status") == Some(&json!("ok")));
+            if bundle {
+                let diff = check::bundle_diff(client);
+                print_json(&diff)?;
+                ok &= check::bundle_is_known(&diff);
+            }
             return Ok(if ok { 0 } else { 2 });
         }
         Command::Search {
