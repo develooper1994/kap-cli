@@ -1,4 +1,25 @@
-# kap-cli
+<h1 align="center">
+  <img src=".github/readme-cover.webp" alt="KAP CLI" width="1280" height="400">
+</h1>
+
+<p align="center"><b>KAP bildirimleri ve finansal veriler, tek bir SQLite dosyasında.</b></p>
+
+<p align="center">
+  <a href="https://github.com/develooper1994/kap-cli/actions/workflows/ci.yml"><img alt="CI durumu" src="https://github.com/develooper1994/kap-cli/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/develooper1994/kap-cli/actions/workflows/release.yml"><img alt="Paketleme durumu" src="https://github.com/develooper1994/kap-cli/actions/workflows/release.yml/badge.svg"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/develooper1994/kap-cli/releases"><img alt="GitHub sürümü" src="https://img.shields.io/github/v/release/develooper1994/kap-cli?sort=semver&amp;label=s%C3%BCr%C3%BCm"></a>
+  <a href="LICENSE"><img alt="Lisans: MIT" src="https://img.shields.io/badge/lisans-MIT-blue"></a>
+  <a href="#kurulum"><img alt="Paketler: Linux, Windows ve macOS" src="https://img.shields.io/badge/platformlar-Linux%20%7C%20Windows%20%7C%20macOS-lightgrey"></a>
+</p>
+
+<p align="center">
+  <a href="#kurulum">Kurulum</a> ·
+  <a href="#çevrimdışı-veritabanı">Çevrimdışı kullanım</a> ·
+  <a href="https://github.com/develooper1994/kap-cli/releases">Sürümler</a>
+</p>
 
 KAP’ın ([kap.org.tr](https://www.kap.org.tr)) herkese açık verisini tarayıcı, çerez girişi veya anahtar olmadan çekip tek bir SQLite dosyasına yükleyen ETL: `kapetl`. Çekirdek Rust ile yazılmıştır; tek bir ikili dosyadır, sunucuda, CI’da veya zamanlanmış görevde çalışır. Aynı motor Python paketi olarak da kullanılabilir.
 
