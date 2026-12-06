@@ -158,6 +158,16 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@nightly
+      # The fuzz workspace and compiler inputs are the same across this matrix.
+      # Reuse dependencies only; each target is built and run on every job.
+      - name: Cache fuzz dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: rust/fuzz
+          shared-key: fuzz-deps-x86_64-linux-gnu-v1
+          cache-workspace-crates: false
+          cache-bin: false
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-fuzz

@@ -2,13 +2,22 @@ name: release
 
 # Push a tag like v0.2.0 to build binaries and wheels and attach them to a GitHub release.
 # The tag must name the version in rust/Cargo.toml and CHANGELOG.md must have its section
-# (scripts/version.sh check). Run it by hand (workflow_dispatch) to build everything without releasing.
+# (scripts/version.sh check). Packaging pull requests and manual runs build everything
+# without publishing. Only a pushed tag can publish.
 # Publishing to PyPI and crates.io runs only when the repository is set up for it:
 #   PyPI:      add a trusted publisher for this workflow (environment "pypi")
 #   crates.io: add the CARGO_REGISTRY_TOKEN secret (environment "crates-io")
 on:
   push:
     tags: ["v*"]
+  pull_request:
+    paths:
+      - ".github/workflows/release.yml"
+      - "scripts/version.sh"
+      - "CHANGELOG.md"
+      - "rust/**/Cargo.toml"
+      - "rust/Cargo.lock"
+      - "rust/crates/py/**"
   workflow_dispatch:
 
 permissions:
@@ -116,22 +125,30 @@ jobs:
 
   github-release:
     needs: [binaries, wheels, sdist]
-    if: startsWith(github.ref, 'refs/tags/')
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: release notes from CHANGELOG.md
         run: |
           v=${GITHUB_REF_NAME#v}
           awk -v h="## [$v]" 'index($0,h)==1{f=1;next} f&&/^## \[/{exit} f' CHANGELOG.md > notes.md
           echo "prerelease=$([[ $v == *-* ]] && echo true || echo false)" >> "$GITHUB_ENV"
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           path: dist
           merge-multiple: true
-      - uses: softprops/action-gh-release@v3
+      - name: Attest the release assets
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/*
+      - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
         with:
           files: dist/*
           body_path: notes.md
@@ -140,7 +157,7 @@ jobs:
 
   pypi:
     needs: [wheels, sdist]
-    if: startsWith(github.ref, 'refs/tags/') && vars.PUBLISH_PYPI == 'true'
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') && vars.PUBLISH_PYPI == 'true'
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
@@ -155,7 +172,7 @@ jobs:
 
   crates-io:
     needs: [binaries]
-    if: startsWith(github.ref, 'refs/tags/') && vars.PUBLISH_CRATES == 'true'
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') && vars.PUBLISH_CRATES == 'true'
     runs-on: ubuntu-latest
     environment: crates-io
     defaults:
