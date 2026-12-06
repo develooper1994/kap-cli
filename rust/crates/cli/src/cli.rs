@@ -9,7 +9,6 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use anyhow::{bail, Result};
-use chrono::Datelike;
 use clap::{Args, Parser, Subcommand};
 use serde_json::{json, Value};
 
@@ -372,7 +371,7 @@ impl Command {
     }
 }
 
-fn opt_date(text: &Option<String>) -> Result<Option<chrono::NaiveDate>> {
+fn opt_date(text: &Option<String>) -> Result<Option<jiff::civil::Date>> {
     text.as_deref().map(parse_date).transpose()
 }
 
@@ -502,7 +501,7 @@ fn dispatch(command: Command, db: &Path, store: &Store, p: &Pipeline) -> Result<
         } => {
             let since = match since {
                 Some(s) => parse_date(&s)?,
-                None => chrono::NaiveDate::from_ymd_opt(today.year() - 2, 1, 1).unwrap(),
+                None => jiff::civil::date(today.year() - 2, 1, 1),
             };
             let years = match years {
                 Some(y) => names::years(&y, Some(today))?,
@@ -648,7 +647,7 @@ fn dispatch(command: Command, db: &Path, store: &Store, p: &Pipeline) -> Result<
             p.expected(opt_date(&since)?, opt_date(&until)?, !no_funds)?;
         }
         Command::Ca { year, month } => {
-            let year = year.unwrap_or(today.year());
+            let year = year.unwrap_or(i32::from(today.year()));
             let months = month
                 .map(|m| names::years(&m, Some(today))) // same range syntax: 12 or 1-12
                 .transpose()?

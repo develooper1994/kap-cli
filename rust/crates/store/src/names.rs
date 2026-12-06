@@ -6,7 +6,6 @@
 use std::collections::HashSet;
 use std::sync::LazyLock;
 
-use chrono::Datelike;
 use regex::Regex;
 use serde::Serialize;
 use serde_json::Value;
@@ -505,10 +504,10 @@ static SIMPLE_YEARS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[\d,\s-]+$
 static LAST_N: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:son|last)(\d+)$").unwrap());
 
 /// `"2025"`, `"2021-2025"`, `"son 3"` / `"last3"` to a list of years (`today` defaults to now).
-pub fn years(text: &str, today: Option<chrono::NaiveDate>) -> Result<Vec<i64>> {
+pub fn years(text: &str, today: Option<jiff::civil::Date>) -> Result<Vec<i64>> {
     let mut text = text.trim().to_string();
     let current = today
-        .unwrap_or_else(|| chrono::Local::now().date_naive())
+        .unwrap_or_else(|| jiff::ZonedDateTime::now().date())
         .year() as i64;
     if !SIMPLE_YEARS.is_match(&text) {
         text = fold(&text).replace(' ', "");

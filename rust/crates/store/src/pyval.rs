@@ -90,34 +90,13 @@ pub fn json_text(v: &Value) -> String {
     serde_json::to_string(v).unwrap_or_else(|_| "null".into())
 }
 
-/// Python `kap_datetime` (parse.py), duplicated on purpose to avoid depending on kapetl-parse.
+/// [`kapetl_types::kap_datetime`] on trimmed text; blank text gives None.
 pub fn kap_datetime(text: &str) -> Option<String> {
-    use chrono::{NaiveDate, NaiveDateTime};
     let text = text.trim();
     if text.is_empty() {
         return None;
     }
-    const DATETIME: [&str; 5] = [
-        "%d.%m.%Y %H:%M:%S",
-        "%Y.%m.%d %H:%M:%S",
-        "%d-%m-%Y %H:%M:%S",
-        "%d/%m/%Y %H:%M:%S",
-        "%Y-%m-%d %H:%M:%S",
-    ];
-    const DATE: [&str; 3] = ["%d.%m.%Y", "%Y-%m-%d", "%Y/%m/%d"];
-    // same order as the Python list: the date-only "%d.%m.%Y" sits between the datetimes,
-    // but the formats do not overlap so the order does not change the result
-    for f in DATETIME {
-        if let Ok(d) = NaiveDateTime::parse_from_str(text, f) {
-            return Some(d.format("%Y-%m-%d %H:%M:%S").to_string());
-        }
-    }
-    for f in DATE {
-        if let Ok(d) = NaiveDate::parse_from_str(text, f) {
-            return Some(format!("{} 00:00:00", d.format("%Y-%m-%d")));
-        }
-    }
-    Some(text.to_string())
+    kapetl_types::kap_datetime(Some(text))
 }
 
 /// `kap_datetime` for an optional JSON field (non-strings give None).

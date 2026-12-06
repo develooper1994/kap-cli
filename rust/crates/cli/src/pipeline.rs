@@ -8,7 +8,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use anyhow::{anyhow, bail, Context, Result};
-use chrono::{Datelike, Duration as Days, Local, NaiveDate};
+use jiff::civil::Date;
+use jiff::ToSpan;
 use rayon::prelude::*;
 use serde_json::{json, Value};
 
@@ -17,7 +18,7 @@ use kapetl_net::{KapClient, KapError};
 use kapetl_parse::{parse_group_list, parse_item_export, parse_sector_tree, StatementArchive};
 use kapetl_store::Store;
 
-pub const DISCLOSURE_START: (i32, u32, u32) = (2009, 1, 1);
+pub const DISCLOSURE_START: Date = jiff::civil::date(2009, 1, 1);
 pub const OVERLAP_DAYS: i64 = 2;
 pub const REFERENCE_MAX_AGE_DAYS: i64 = 7;
 /// Wait before each per-company archive; KAP rate limits these.
@@ -25,18 +26,18 @@ pub const COMPANY_ARCHIVE_PAUSE: Duration = Duration::from_secs(2);
 /// Statements parsed in parallel per write transaction.
 const PARSE_CHUNK: usize = 96;
 
-pub fn today() -> NaiveDate {
-    Local::now().date_naive()
+pub fn today() -> Date {
+    jiff::ZonedDateTime::now().date()
 }
 
-pub fn parse_date(text: &str) -> Result<NaiveDate> {
+pub fn parse_date(text: &str) -> Result<Date> {
     let head: String = text.chars().take(10).collect();
-    NaiveDate::parse_from_str(&head, "%Y-%m-%d")
+    Date::strptime("%Y-%m-%d", &head)
         .with_context(|| format!("'{text}' is not a date (YYYY-MM-DD)"))
 }
 
-fn period_end(year: i64, period: i64) -> NaiveDate {
-    api::period_end(year as i32, period as u32).unwrap_or(NaiveDate::MAX)
+fn period_end(year: i64, period: i64) -> Date {
+    api::period_end(year as i32, period as u32).unwrap_or(Date::MAX)
 }
 
 /// True when `error` (anywhere in the chain) is a KAP block (403/429 or a challenge page).
@@ -68,14 +69,14 @@ pub struct Pipeline<'a> {
     pub store: &'a Store,
     client: Option<&'a KapClient>,
     pub log: Log,
-    pub today: NaiveDate,
+    pub today: Date,
 }
 
 #[derive(Debug, Default, Clone)]
 pub struct DetailFilter {
     pub limit: Option<usize>,
     pub disclosure_class: Option<String>,
-    pub since: Option<NaiveDate>,
+    pub since: Option<Date>,
     pub member_oids: Option<Vec<String>>,
 }
 
@@ -83,7 +84,7 @@ pub struct DetailFilter {
 pub struct AttachmentFilter {
     pub extensions: Vec<String>,
     pub limit: Option<usize>,
-    pub since: Option<NaiveDate>,
+    pub since: Option<Date>,
     pub disclosure_class: Option<String>,
 }
 
@@ -213,7 +214,7 @@ impl<'a> Pipeline<'a> {
             .get_state("reference.loaded_on")?
             .and_then(|s| parse_date(&s).ok());
         match loaded {
-            Some(day) if (self.today - day).num_days() < REFERENCE_MAX_AGE_DAYS => Ok(0),
+            Some(day) if i64::from((self.today - day).get_days()) < REFERENCE_MAX_AGE_DAYS => Ok(0),
             _ => self.reference(),
         }
     }
@@ -235,19 +236,13 @@ impl<'a> Pipeline<'a> {
         }
     }
 
-    fn date_state(&self, key: &str) -> Result<Option<NaiveDate>> {
+    fn date_state(&self, key: &str) -> Result<Option<Date>> {
         Ok(self.store.get_state(key)?.and_then(|s| parse_date(&s).ok()))
     }
 
     /// Load one stream between two dates, 91 days per request. `advance_until` moves the
     /// `.until` watermark forward.
-    fn stream(
-        &self,
-        name: &str,
-        first: NaiveDate,
-        end: NaiveDate,
-        advance_until: bool,
-    ) -> Result<i64> {
+    fn stream(&self, name: &str, first: Date, end: Date, advance_until: bool) -> Result<i64> {
         let client = self.client()?;
         let filter = Self::stream_filter(name);
         let from_key = format!("disclosures.{name}.from");
@@ -255,7 +250,7 @@ impl<'a> Pipeline<'a> {
         let mut total = 0usize;
         let mut cursor = first;
         while cursor <= end {
-            let stop = end.min(cursor + Days::days(api::MAX_LIST_DAYS - 1));
+            let stop = end.min(cursor + (api::MAX_LIST_DAYS - 1).days());
             let rows = rows_of(api::disclosure_list(client, cursor, stop, &filter)?);
             let count = self.store.upsert_disclosures(&rows)?;
             if self.date_state(&from_key)?.is_none_or(|c| cursor < c) {
@@ -266,7 +261,7 @@ impl<'a> Pipeline<'a> {
             }
             total += count;
             self.log(format!("disclosures/{name} {cursor}..{stop}: {count}"));
-            cursor = stop + Days::days(1);
+            cursor = stop + 1.days();
         }
         Ok(total as i64)
     }
@@ -275,16 +270,14 @@ impl<'a> Pipeline<'a> {
     /// `initial_days` days).
     pub fn disclosures(
         &self,
-        start: Option<NaiveDate>,
-        end: Option<NaiveDate>,
+        start: Option<Date>,
+        end: Option<Date>,
         funds: bool,
         initial_days: i64,
     ) -> Result<i64> {
         self.run("disclosures", || {
             let end = end.unwrap_or(self.today);
-            let earliest =
-                NaiveDate::from_ymd_opt(DISCLOSURE_START.0, DISCLOSURE_START.1, DISCLOSURE_START.2)
-                    .unwrap();
+            let earliest = DISCLOSURE_START;
             let mut total = 0;
             for name in if funds {
                 &["companies", "funds"][..]
@@ -294,8 +287,8 @@ impl<'a> Pipeline<'a> {
                 let first = match start {
                     Some(s) => s,
                     None => match self.date_state(&format!("disclosures.{name}.until"))? {
-                        Some(mark) => mark - Days::days(OVERLAP_DAYS),
-                        None => end - Days::days(initial_days - 1),
+                        Some(mark) => mark - OVERLAP_DAYS.days(),
+                        None => end - (initial_days - 1).days(),
                     },
                 };
                 total += self.stream(name, first.max(earliest), end, true)?;
@@ -765,16 +758,11 @@ impl<'a> Pipeline<'a> {
     // Calendars ------------------------------------------------------------------
 
     /// Expected filings (filing windows) for companies and funds.
-    pub fn expected(
-        &self,
-        start: Option<NaiveDate>,
-        end: Option<NaiveDate>,
-        funds: bool,
-    ) -> Result<i64> {
+    pub fn expected(&self, start: Option<Date>, end: Option<Date>, funds: bool) -> Result<i64> {
         self.run("expected", || {
             let client = self.client()?;
             let start = start.unwrap_or(self.today);
-            let end = end.unwrap_or(start + Days::days(30));
+            let end = end.unwrap_or(start + 30.days());
             let mut total = 0usize;
             for member_type in api::MEMBER_TYPES {
                 // several types in one request return nothing
@@ -810,9 +798,11 @@ impl<'a> Pipeline<'a> {
     /// Corporate action calendar for (year, month) pairs; default this and next month.
     pub fn ca(&self, months: Option<Vec<(i32, u32)>>) -> Result<i64> {
         let months = months.unwrap_or_else(|| {
-            let first = self.today.with_day(1).unwrap();
-            let next = (first + Days::days(32)).with_day(1).unwrap();
-            vec![(first.year(), first.month()), (next.year(), next.month())]
+            let first = self.today.first_of_month();
+            let next = first + 1.month();
+            [first, next]
+                .map(|d| (i32::from(d.year()), d.month() as u32))
+                .to_vec()
         });
         self.run("ca", || {
             let client = self.client()?;
@@ -834,7 +824,7 @@ impl<'a> Pipeline<'a> {
     #[allow(clippy::too_many_arguments)]
     pub fn build(
         &self,
-        since: NaiveDate,
+        since: Date,
         years: &[i64],
         periods: &[i64],
         funds: bool,
@@ -847,7 +837,7 @@ impl<'a> Pipeline<'a> {
             .flat_map(|y| periods.iter().map(move |p| (*y, *p)))
             .filter(|(y, p)| period_end(*y, *p) <= self.today)
             .count();
-        let days = (self.today - since).num_days() + 1;
+        let days = i64::from((self.today - since).get_days()) + 1;
         self.log(format!(
             "build: about {} disclosure requests per stream, up to {to_load} market archives (~25 MB each) \
              and ~50 reference requests. Requests are paced; interrupt any time and run again to resume.",
@@ -871,7 +861,7 @@ impl<'a> Pipeline<'a> {
                 if since < covered {
                     // fill the older gap, then continue from the watermark below
                     disclosures += self.run("disclosures", || {
-                        self.stream(name, since, covered - Days::days(1), false)
+                        self.stream(name, since, covered - 1.days(), false)
                     })?;
                 }
             }
@@ -937,7 +927,7 @@ impl<'a> Pipeline<'a> {
             "disclosures": self.disclosures(None, None, funds, 30)?,
             "details": self.details(&DetailFilter {
                 limit: Some(details_limit),
-                since: Some(self.today - Days::days(OVERLAP_DAYS + 7)),
+                since: Some(self.today - (OVERLAP_DAYS + 7).days()),
                 ..Default::default() })?,
             "statements": self.statements_new(statements_limit)?,
             "expected": self.expected(None, None, funds)?,
@@ -988,13 +978,7 @@ mod tests {
 
     #[test]
     fn period_ends() {
-        assert_eq!(
-            period_end(2025, 4),
-            NaiveDate::from_ymd_opt(2025, 12, 31).unwrap()
-        );
-        assert_eq!(
-            period_end(2025, 1),
-            NaiveDate::from_ymd_opt(2025, 3, 31).unwrap()
-        );
+        assert_eq!(period_end(2025, 4), jiff::civil::date(2025, 12, 31));
+        assert_eq!(period_end(2025, 1), jiff::civil::date(2025, 3, 31));
     }
 }

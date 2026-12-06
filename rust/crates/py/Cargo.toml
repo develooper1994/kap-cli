@@ -21,7 +21,7 @@ kapetl-parse = { workspace = true }
 kapetl-store = { workspace = true }
 kapetl-documents = { workspace = true }
 anyhow = { workspace = true }
-chrono = { workspace = true }
+jiff = { workspace = true }
 serde_json = { workspace = true }
 serde = { workspace = true }
 pyo3 = { version = "0.30", features = ["abi3-py39"] }

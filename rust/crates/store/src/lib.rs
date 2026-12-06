@@ -77,8 +77,8 @@ fn is_current(label: Option<&str>) -> Option<i64> {
 
 /// UTC timestamp like Python's `datetime.now(timezone.utc).replace(microsecond=0).isoformat(sep=" ")`.
 pub fn now() -> String {
-    chrono::Utc::now()
-        .format("%Y-%m-%d %H:%M:%S+00:00")
+    jiff::Timestamp::now()
+        .strftime("%Y-%m-%d %H:%M:%S+00:00")
         .to_string()
 }
 

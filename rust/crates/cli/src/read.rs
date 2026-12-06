@@ -5,7 +5,8 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use anyhow::{bail, Context, Result};
-use chrono::{Duration, NaiveDate};
+use jiff::civil::Date;
+use jiff::ToSpan;
 use rusqlite::{OpenFlags, ToSql};
 use serde_json::{json, Map, Value};
 
@@ -279,7 +280,7 @@ pub fn financials(
             "No statements loaded for {code} {}. Run: statements --company {} --year {} --period yıllık",
             s(&row, "title"),
             code.split(',').next().unwrap_or(""),
-            year.map_or_else(|| (crate::pipeline::today().format("%Y").to_string().parse::<i32>().unwrap_or(2025) - 1).to_string(), str::to_string)
+            year.map_or_else(|| (i32::from(crate::pipeline::today().year()) - 1).to_string(), str::to_string)
         );
     };
     let folded = names::fold(table);
@@ -385,9 +386,9 @@ pub fn news(
     days: i64,
     class: Option<&str>,
     limit: i64,
-    today: NaiveDate,
+    today: Date,
 ) -> Result<Vec<Row>> {
-    let since = (today - Duration::days(days)).to_string();
+    let since = (today - days.days()).to_string();
     let mut sql = format!(
         "SELECT publish_time AS time, stock_code AS code, company_title AS company, title, summary, \
          '{BILDIRIM_URL}' || disclosure_index AS link FROM disclosures WHERE publish_time >= ?");
@@ -406,14 +407,9 @@ pub fn news(
     store.query(&sql, &refs)
 }
 
-pub fn calendar(
-    store: &Store,
-    name: Option<&str>,
-    days: i64,
-    today: NaiveDate,
-) -> Result<Vec<Row>> {
+pub fn calendar(store: &Store, name: Option<&str>, days: i64, today: Date) -> Result<Vec<Row>> {
     let start = today.to_string();
-    let until = (today + Duration::days(days)).to_string();
+    let until = (today + days.days()).to_string();
     let title = name
         .map(|n| names::company(store, n))
         .transpose()?
@@ -524,7 +520,7 @@ pub fn latest_live(client: &KapClient, store: Option<&Store>, limit: usize) -> R
         let today = crate::pipeline::today();
         if let Value::Array(main) = api::disclosure_list(
             client,
-            today - Duration::days(3),
+            today - 3.days(),
             today,
             &api::DisclosureFilter::default(),
         )? {
