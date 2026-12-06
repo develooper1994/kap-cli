@@ -33,7 +33,7 @@ KAP’ın ([kap.org.tr](https://www.kap.org.tr)) herkese açık verisini tarayı
 | Python | `pip install kapetl` (hem `kapetl` komutu hem `import kapetl`) |
 | Kaynaktan | `cargo install --path rust/crates/cli` (Rust 1.89+) |
 
-Python kullanımı için [paket belgesi](rust/crates/py/README.md).
+Python kullanımı aşağıda, “Kod ile kullanım” bölümünde. PyPI ve crates.io sayfaları için kısa İngilizce tanıtım: [rust/crates/py/README.md](rust/crates/py/README.md).
 
 ## Çevrimdışı veritabanı
 
@@ -63,15 +63,60 @@ kapetl latest                              # en yeni bildirimler, canlı (verita
 kapetl sql "SELECT stock_code, title, listing, main_sectors FROM v_companies WHERE listing = 'traded'"
 ```
 
+Dönemler (`--period`, `--periods`) `3 aylık`, `6 aylık`, `9 aylık`, `yıllık` (ya da `1`–`4`, `q1`–`q4`), aralık (`1-3`), virgüllü liste (`3 aylık,yıllık`) veya `tümü` olarak yazılır; büyük/küçük harf ve Türkçe karakterler fark etmez. `items --template` için de harf büyüklüğü önemsizdir (`general`, `GENERAL`).
+
 Okuma komutları `--format table|json|jsonl|csv` alır; çıktı doğrudan başka bir programa, `jq`’ya veya bir tabloya verilebilir. `sql` salt okunur bağlantı kullanır.
 
 ## Kod ile kullanım
 
 Bir yapay zekâ ajanı veya defter (notebook) veriyi üç yoldan alabilir:
 
-- **Python**: `kapetl.Database().financials("ASELSAN")` gibi çağrılar `dict` listesi döndürür. Bkz. [paket belgesi](rust/crates/py/README.md).
+- **Python**: `kapetl.Database().financials("ASELSAN")` gibi çağrılar `dict` listesi döndürür (aşağıda).
 - **HTTP**: `kapetl serve` salt okunur bir JSON API açar (varsayılan `127.0.0.1:8765`): `/status`, `/sources`, `/find?q=`, `/company?name=`, `/financials?name=&year=&period=&table=`, `/news`, `/calendar`, `/search?q=`, `/sql?q=`. `--live` ile `/latest` de açılır.
 - **Rust**: `kapetl` kütüphane olarak da kullanılabilir (`kapetl::pipeline`, `kapetl::read`, `kapetl::store`).
+
+### Python
+
+`pip install kapetl`; wheel’ler Linux (x86_64, aarch64, musl), Windows ve macOS için, CPython 3.9 ve sonrası (abi3) içindir, Rust derleyicisi gerekmez.
+
+```python
+import kapetl
+
+db = kapetl.Database()            # varsayılan yol: KAPETL_DB ya da kullanıcı veri dizini
+db.reference()                    # şirketler, fonlar, sektörler, endeksler
+db.update()                       # son bildirimler, detaylar, tablolar
+
+db.find("aselsan")                # isimle ara; numara gerekmez
+db.company("ASELSAN")             # özet, sektör, endeksler, işlem durumu
+fin = db.financials("ASELSAN", year="2025", period="yıllık")
+fin["heading"], fin["rows"][:5]
+
+db.news("THY", days=3)            # son bildirimler
+db.calendar(days=30)              # beklenen bildirimler
+db.search("temettü")              # tam metin arama
+db.latest()                       # canlı akış (ağ)
+
+db.query("SELECT count(*) AS n FROM statement_cells")   # salt okunur SQL
+```
+
+Satırlar `dict` listesi olarak döner, bu yüzden pandas'a doğrudan verilebilir: `pandas.DataFrame(db.news())`.
+
+Ağ çağrıları KAP'ı yormamak için istekler arasında `interval` saniye bekler (varsayılan 0,5). Site isteği engellerse `kapetl.BlockedError`, diğer hatalarda `kapetl.KapError` fırlatılır.
+
+#### Ağ olmadan
+
+```python
+kapetl.parse_statement(open("tablo.xls", "rb").read())   # KAP finansal tablo dosyası
+kapetl.analyse_document(pdf_bytes, file_name="ek.pdf")    # PDF/XLSX/DOCX metni
+kapetl.fold("İSTANBUL")                                   # Türkçe büyük/küçük harf katlama
+kapetl.api_reference()                                    # bilinen KAP çağrıları
+```
+
+#### Komut satırı
+
+`kapetl` komutu Rust ikilisiyle aynıdır: `kapetl build`, `kapetl update`, `kapetl company ASELSAN`, `kapetl financials ASELSAN --format csv`, `kapetl serve`, `kapetl check`. `kapetl --help` hepsini listeler. Python içinden `kapetl.cli(["status"])`.
+
+Uzun süren ağ işleri (`build`, `update`, `reference`, `details`, `latest`, `load_archive`) çalışırken GIL bırakılır; diğer Python iş parçacıkları beklemez.
 
 ## Tek tek işler
 
@@ -144,7 +189,7 @@ KAP yalnızca HTTPS ile çalışır (HTTP 302 ile yönlenir; TLS 1.2/1.3). Önü
 - 429 ve 5xx’te artan sürelerle bekler, `Retry-After` başlığına uyar. 403, 429 veya JSON yerine HTML sayfa gelirse açık bir uyarıyla durur. Aynı komut daha sonra kaldığı yerden devam eder.
 - Paralel çalıştırılmamalı. Toplu kurulumda `--interval 1` veya daha yüksek bir değer önerilir.
 
-`check` her gün çalıştırılabilir. Kullanılan her çağrıyı bilinen bir girdiyle dener ve yanıtın alanlarını doğrular; bir denetim başarısızsa çıkış kodu 2’dir. `--bundle` sitenin betiklerindeki API yollarını [api-reference.json](rust/crates/cli/api-reference.json) ile karşılaştırır. Bir denetim `changed` verirse ilgili çağrı ve alan raporda yazar; düzeltme o noktadan yapılır (gerekirse bir yapay zekâ ajanı [skill](.claude/skills/kap-analysis/SKILL.md) ve bu raporla).
+`check` her gün çalıştırılabilir. Kullanılan her çağrıyı bilinen bir girdiyle dener ve yanıtın alanlarını doğrular; bir denetim başarısızsa çıkış kodu 2’dir. `--bundle` sitenin betiklerindeki API yollarını [api-reference.json](rust/crates/cli/api-reference.json) ile karşılaştırır; bilinmeyen bir yol bulunursa çıkış kodu yine 2’dir. Bir denetim `changed` verirse ilgili çağrı ve alan raporda yazar; düzeltme o noktadan yapılır (gerekirse bir yapay zekâ ajanı [skill](.claude/skills/kap-analysis/SKILL.md) ve bu raporla).
 
 Depoda bu denetim [site-watch.yml](.github/workflows/site-watch.yml) ile her gün çalışır. Bir çağrı bozulursa ya da betiklerde bilinmeyen bir API yolu belirirse `site-watch` etiketli tek bir issue açılır (açık olan varsa güncellenir); denetimler yeniden geçince issue kapanır. Yalnızca `blocked` (istek sınırlaması) sonucu site değişikliği sayılmaz. KAP’a istek gönderen tek iş akışı budur; CI çevrimdışıdır.
 
@@ -195,6 +240,8 @@ Etiket [release.yml](.github/workflows/release.yml) iş akışını başlatır: 
 - **Python API:** `kapetl` modülünün `__all__` içindeki adları, `Database` metotları ve parametreleri ([_kapetl.pyi](rust/crates/py/python/kapetl/_kapetl.pyi)).
 
 Rust kütüphane crate’leri (`kapetl-types`, `-parse`, `-net`, `-store`, `-documents` ve `kapetl` crate’inin kütüphane kısmı) bu araçlara hizmet eder ve her sürümde değişebilir. Üç arayüzün her biri için bir anlık görüntü testi vardır ([CLI](rust/crates/cli/tests/cli_surface.rs), [şema](rust/crates/store/tests/schema.rs), [Python](rust/crates/py/tests/test_api_surface.py)); bir değişiklik bu testleri bilerek güncellemeden CI’dan geçmez.
+
+**Kullanımdan kaldırma:** 1.0’dan sonra kaldırılacak bir komut, seçenek, sütun ya da Python adı önce bir MINOR sürümde CHANGELOG’da “Kullanımdan kalkacak” başlığı altında ve kullanıldığında stderr’e yazılan bir uyarıyla işaretlenir; en erken bir sonraki MAJOR sürümde kaldırılır. Yeniden adlandırmalarda eski ad o zamana kadar takma ad olarak çalışır.
 
 KAP’ın kendisi resmî bir API sözü vermez: site değiştiğinde ilgili çağrı bir yama sürümüyle düzeltilir (bkz. “Erişim, WAF ve site değişiklikleri”).
 

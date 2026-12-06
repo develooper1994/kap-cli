@@ -360,9 +360,20 @@ pub fn bundle_diff(client: &KapClient) -> Value {
     json!({"scripts": chunks.len(), "found": found.len(), "new": new, "not_seen": not_seen})
 }
 
+/// True when [`bundle_diff`] found no API path that the known list lacks.
+pub fn bundle_is_known(diff: &Value) -> bool {
+    diff["new"].as_array().is_none_or(Vec::is_empty)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn new_bundle_paths_fail_the_check() {
+        assert!(bundle_is_known(&json!({"new": [], "not_seen": ["api/x"]})));
+        assert!(!bundle_is_known(&json!({"new": ["api/y"]})));
+    }
 
     #[test]
     fn reference_is_embedded_and_parsed() {
