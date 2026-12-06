@@ -141,6 +141,8 @@ kapetl statements
   --sector
   --year
 kapetl status
+  --format [json]
+  --local flag
 kapetl update (alias run)
   --details default=500
   --no-funds flag

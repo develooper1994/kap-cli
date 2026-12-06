@@ -237,7 +237,7 @@ fn canonical_http_is_read_only_and_matches_the_cli() {
     assert_eq!(caps["datasets"], json!(["disclosures"]));
     assert_eq!(
         caps["operations"],
-        json!(["getCapabilities", "queryDisclosures"])
+        json!(["getCapabilities", "queryDisclosures", "getStatus"])
     );
     const URI: &str = "/v1/datasets/disclosures?symbol=asels&from=2026-12-01&to=2026-12-03";
     let (headers, body) = request(addr, "GET", URI);
@@ -322,4 +322,104 @@ fn local_mode_refuses_non_loopback_and_live_flags_before_opening_archive() {
         );
         assert!(!path.parent().unwrap().exists());
     }
+}
+
+#[test]
+fn canonical_status_matches_across_cli_and_http_without_claiming_coverage() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("untouched").join("kap.sqlite");
+    let status = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_kapetl"))
+            .arg("--db")
+            .arg(&path)
+            .arg("status")
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let (_server, addr) = launch(&path, true);
+    let (headers, error) = request(addr, "GET", "/v1/status");
+    assert!(headers.contains(" 503 "));
+    assert!(headers.contains("application/problem+json"));
+    assert_eq!(error["code"], "archive_missing");
+    let output = status(&["--local", "--format", "json"]);
+    assert!(!output.status.success());
+    assert!(output.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("archive_missing"));
+    let output = status(&["--local", "--format", "table"]);
+    assert!(!output.status.success());
+    assert!(!String::from_utf8_lossy(&output.stderr).contains("archive_missing"));
+    let (_, body) = request(addr, "GET", "/v1/status?dataset=funds");
+    assert_eq!(body["code"], "not_found");
+    let (headers, body) = request(addr, "POST", "/v1/status");
+    assert!(headers.contains(" 405 "));
+    assert_eq!(body["code"], "method_not_allowed");
+    assert!(!path.parent().unwrap().exists());
+
+    std::fs::create_dir(path.parent().unwrap()).unwrap();
+    {
+        let conn = rusqlite::Connection::open(&path).unwrap();
+        conn.execute("CREATE TABLE unrelated (value TEXT)", [])
+            .unwrap();
+    }
+    let invalid_archive = std::fs::read(&path).unwrap();
+    let output = status(&["--local"]);
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("archive_error"));
+    let (headers, body) = request(addr, "GET", "/v1/status");
+    assert!(headers.contains(" 500 "));
+    assert_eq!(body["code"], "archive_error");
+    assert_eq!(std::fs::read(&path).unwrap(), invalid_archive);
+    std::fs::remove_file(&path).unwrap();
+
+    let expected = json!({
+        "api_version": "v1",
+        "dataset": "disclosures",
+        "source": "local",
+        "coverage_days": null,
+        "last_run": null,
+    });
+    let store = fixture(&path);
+    let (headers, body) = request(addr, "GET", "/v1/status");
+    assert!(headers.contains(" 200 "));
+    assert_eq!(body, expected);
+
+    // Generic run envelopes and coarse watermarks do not prove which disclosure dates
+    // are covered or whether a successful job applied to this dataset.
+    store
+        .set_state("disclosures.companies.from", "2026-01-01")
+        .unwrap();
+    store
+        .set_state("disclosures.companies.until", "2026-12-01")
+        .unwrap();
+    for (job, outcome) in [
+        ("disclosures", Some("ok")),
+        ("disclosures", Some("failed")),
+        ("disclosures", None),
+        ("reference", Some("ok")),
+    ] {
+        let id = store.start_run(job).unwrap();
+        if let Some(outcome) = outcome {
+            store.finish_run(id, outcome, 8, 1, None).unwrap();
+        }
+    }
+    drop(store);
+    let before = std::fs::read(&path).unwrap();
+    let (headers, body) = request(addr, "GET", "/v1/status");
+    assert!(headers.contains(" 200 "));
+    assert_eq!(body, expected);
+    let output = status(&["--local", "--format", "json"]);
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        serde_json::from_slice::<Value>(&output.stdout).unwrap(),
+        body
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+
+    let output = status(&[]);
+    assert!(output.status.success(), "{output:?}");
+    let legacy = serde_json::from_slice::<Value>(&output.stdout).unwrap();
+    assert_eq!(legacy["state"]["disclosures.companies.from"], "2026-01-01");
+    assert_eq!(legacy["recent_runs"].as_array().unwrap().len(), 4);
+    assert!(legacy.get("coverage_days").is_none());
 }
