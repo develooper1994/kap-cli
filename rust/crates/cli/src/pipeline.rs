@@ -317,7 +317,8 @@ impl<'a> Pipeline<'a> {
             }
             sql += " ORDER BY publish_time DESC";
             if let Some(limit) = f.limit {
-                sql += &format!(" LIMIT {limit}");
+                sql += " LIMIT ?";
+                params.push(limit.to_string());
             }
             let indexes: Vec<i64> = {
                 let mut stmt = self.store.conn().prepare(&sql)?;
