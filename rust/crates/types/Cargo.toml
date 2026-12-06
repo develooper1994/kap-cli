@@ -6,6 +6,7 @@ license.workspace = true
 rust-version.workspace = true
 repository.workspace = true
 keywords.workspace = true
+description = "Data types shared by the kapetl crates (internal to kapetl; no stability promise)"
 categories.workspace = true
 
 [dependencies]

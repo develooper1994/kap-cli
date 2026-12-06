@@ -1,0 +1,66 @@
+name: site-watch
+
+# Once a day, check that the KAP calls kapetl uses still answer as expected and that the site's
+# scripts name no unknown API paths (`kapetl check --bundle`). On a change it opens one issue
+# labelled site-watch (or updates the open one); when the checks pass again it closes it.
+# This is the only workflow that talks to kap.org.tr: ordinary requests, the usual kapetl
+# User-Agent, one second between requests. CI stays offline.
+on:
+  schedule:
+    - cron: "23 7 * * *" # 10:23 in Istanbul
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: site-watch
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.repository == 'develooper1994/kap-cli'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - run: cargo build --release --locked -p kapetl
+        working-directory: rust
+      - name: kapetl check --bundle
+        id: run
+        run: |
+          set +e
+          rust/target/release/kapetl --db "$RUNNER_TEMP/kap.sqlite" --quiet --interval 1 \
+            check --bundle --format json > check.json
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+      - name: report
+        id: report
+        run: python3 scripts/site_watch_report.py check.json "${{ steps.run.outputs.code }}" "$RUN_URL" > body.md
+      - name: open or update the issue
+        if: steps.report.outputs.problem == 'true'
+        run: |
+          gh label create site-watch --color B60205 --description "KAP site change found by site-watch" 2>/dev/null || true
+          n=$(gh issue list --label site-watch --state open --json number --jq '.[0].number')
+          if [ -n "$n" ]; then
+            gh issue edit "$n" --body-file body.md
+            gh issue comment "$n" --body "Sorun sürüyor: $RUN_URL"
+          else
+            gh issue create --title "KAP sitesi değişti (site-watch)" --label site-watch --body-file body.md
+          fi
+          exit 1
+      - name: close the issue
+        if: steps.report.outputs.problem == 'false' && steps.report.outputs.blocked_only == 'false'
+        run: |
+          n=$(gh issue list --label site-watch --state open --json number --jq '.[0].number')
+          if [ -n "$n" ]; then gh issue close "$n" --comment "Denetimler yeniden geçti: $RUN_URL"; fi
+      - name: blocked
+        if: steps.report.outputs.blocked_only == 'true'
+        run: echo "::warning::KAP limited the requests (blocked); no site change recorded"

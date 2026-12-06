@@ -3,6 +3,10 @@
 //!
 //! Errors are reported with the [`ParseError`] enum (`thiserror`). All functions are
 //! thread-safe (regexes are compiled once) so callers can run them under rayon.
+//!
+//! Part of [kapetl](https://github.com/develooper1994/kap-cli). Its Rust API serves the `kapetl`
+//! command and Python package and may change in any release; the stable interfaces are the
+//! command line, the database schema and the Python API (README, "Kararlılık").
 
 mod archive;
 mod misc;

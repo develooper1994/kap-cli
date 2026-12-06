@@ -1,4 +1,8 @@
 //! Data shared between the parser, the store and the pipeline.
+//!
+//! Part of [kapetl](https://github.com/develooper1994/kap-cli). Its Rust API serves the `kapetl`
+//! command and Python package and may change in any release; the stable interfaces are the
+//! command line, the database schema and the Python API (README, "Kararlılık").
 
 use serde::Serialize;
 

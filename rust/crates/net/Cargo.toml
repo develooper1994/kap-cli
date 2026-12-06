@@ -6,6 +6,7 @@ license.workspace = true
 rust-version.workspace = true
 repository.workspace = true
 keywords.workspace = true
+description = "HTTP client for the public KAP (kap.org.tr) website used by kapetl (internal to kapetl; no stability promise)"
 categories.workspace = true
 
 [dependencies]

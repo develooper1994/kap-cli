@@ -7,7 +7,7 @@ rust-version.workspace = true
 repository.workspace = true
 keywords.workspace = true
 categories.workspace = true
-description = "Deterministic, pre-AI handling of KAP attachments (sniff, text, OCR, classification, fields)"
+description = "Deterministic, pre-AI handling of KAP attachments (sniff, text, OCR, classification, fields); internal to kapetl, no stability promise"
 
 [dependencies]
 serde = { workspace = true }
