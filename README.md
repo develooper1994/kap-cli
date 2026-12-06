@@ -242,7 +242,7 @@ Etiket [release.yml](.github/workflows/release.yml) iş akışını başlatır: 
 - **Yerel HTTP API (`serve`):** uç noktaların yolları, parametreleri ve yanıtların alanları (yanıtlar yukarıdaki JSON çıktısıyla aynıdır; `/v1/capabilities` kendi sürümünü taşır).
 - **Ortam:** `KAPETL_DB` değişkeni ve varsayılan veritabanı yolu (`<veri klasörü>/kapetl/kap.sqlite`).
 
-Saatler ve tarihler Türkiye yerel saatiyle, ofsetsiz ISO metin olarak saklanır (`2026-12-04 10:00:00`, `2026-12-04`).
+KAP’tan gelen saatler ve tarihler (`publish_time`, `start_date`, `event_date` gibi) Türkiye yerel saatiyle, ofsetsiz ISO metin olarak saklanır (`2026-12-04 10:00:00`, `2026-12-04`). `kapetl`’in kendi kayıt zamanları (`updated_at`, `loaded_at`, `detail_loaded_at`, `analysed_at`, `etl_runs.started_at`/`finished_at`, `status` çıktısındaki çalıştırma zamanları) UTC’dir ve ofsetle yazılır (`2026-12-04 07:00:00+00:00`).
 
 Rust kütüphane crate’leri (`kapetl-types`, `-parse`, `-net`, `-store`, `-documents` ve `kapetl` crate’inin kütüphane kısmı) bu araçlara hizmet eder ve her sürümde değişebilir. Her arayüz için bir anlık görüntü testi vardır ([CLI](rust/crates/cli/tests/cli_surface.rs), [şema](rust/crates/store/tests/schema.rs), [JSON çıktısı ve `serve`](rust/crates/cli/tests/output_surface.rs), [Python](rust/crates/py/tests/test_api_surface.py)); bir değişiklik bu testleri bilerek güncellemeden CI’dan geçmez.
 
