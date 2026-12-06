@@ -49,7 +49,11 @@ fn json_success_and_post_payload() {
     assert_eq!(r.url, "https://www.kap.org.tr/tr/api/x");
     assert_eq!(t.body_json(0), json!({"k": "v"}));
     assert_eq!(r.user_agent, USER_AGENT);
-    assert!(USER_AGENT.starts_with("kap-cli/0.2.0 (+https://github.com/develooper1994/kap-cli)"));
+    assert!(USER_AGENT.starts_with(concat!(
+        "kap-cli/",
+        env!("CARGO_PKG_VERSION"),
+        " (+https://github.com/develooper1994/kap-cli)"
+    )));
     assert_eq!(r.accept_language, "tr");
     assert_eq!(c.requests(), 1);
 }
