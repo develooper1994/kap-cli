@@ -68,9 +68,11 @@ curl -fsSG http://127.0.0.1:8765/find --data-urlencode 'q=aselsan' --data-urlenc
 ```
 
 The CLI and HTTP capability responses are identical. The response declares product `kap`, API version `v1`, read source
-`local`, and the `getCapabilities` operation. Its `datasets` list is currently
-empty: versioned dataset queries are not yet implemented. The existing
-`/status` and `/find` routes are unversioned and still work. The search should
+`local`, and the `getCapabilities` operation. In the legacy server mode shown
+above, `datasets` is empty and `/status` and `/find` remain unversioned.
+To query the versioned disclosure endpoint and archive status, start
+`kapetl serve --local` instead; see the
+[local API examples](https://github.com/develooper1994/kap-cli/blob/main/API-USAGE.md). The search should
 return the synthetic `ASELS` record. Stop the server with Ctrl+C when finished.
 
 In automation, choose explicit argument arrays, parse JSON only after checking
