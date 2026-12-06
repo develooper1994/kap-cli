@@ -89,6 +89,11 @@ fn str_list(items: &[String]) -> Vec<&str> {
     items.iter().map(String::as_str).collect()
 }
 
+enum DisclosureScan {
+    Forward,
+    Backfill,
+}
+
 pub type Log = Box<dyn Fn(&str) + Send + Sync>;
 
 pub fn stderr_log() -> Log {
@@ -270,28 +275,44 @@ impl<'a> Pipeline<'a> {
         Ok(self.store.get_state(key)?.and_then(|s| parse_date(&s).ok()))
     }
 
-    /// Load one stream between two dates, 91 days per request. `advance_until` moves the
-    /// `.until` watermark forward.
-    fn stream(&self, name: &str, first: Date, end: Date, advance_until: bool) -> Result<i64> {
+    /// Load one stream between two dates, at most 91 days per request.
+    /// Backfill starts next to existing coverage so each successful window extends it
+    /// contiguously, even when a later request fails. Backfill never moves `.until`.
+    fn stream(
+        &self,
+        name: &str,
+        mut first: Date,
+        mut end: Date,
+        scan: DisclosureScan,
+    ) -> Result<i64> {
         let client = self.client()?;
         let filter = Self::stream_filter(name);
         let from_key = format!("disclosures.{name}.from");
         let until_key = format!("disclosures.{name}.until");
         let mut total = 0usize;
-        let mut cursor = first;
-        while cursor <= end {
-            let stop = end.min(cursor + (api::MAX_LIST_DAYS - 1).days());
-            let rows = rows_of(api::disclosure_list(client, cursor, stop, &filter)?);
+        while first <= end {
+            let days = (api::MAX_LIST_DAYS - 1).min(i64::from((end - first).get_days()));
+            let (start, stop) = match scan {
+                DisclosureScan::Forward => (first, first + days.days()),
+                DisclosureScan::Backfill => (end - days.days(), end),
+            };
+            let rows = rows_of(api::disclosure_list(client, start, stop, &filter)?);
             let count = self.store.upsert_disclosures(&rows)?;
-            if self.date_state(&from_key)?.is_none_or(|c| cursor < c) {
-                self.store.set_state(&from_key, cursor)?;
+            if self.date_state(&from_key)?.is_none_or(|c| start < c) {
+                self.store.set_state(&from_key, start)?;
             }
-            if advance_until && self.date_state(&until_key)?.is_none_or(|m| stop > m) {
+            if matches!(scan, DisclosureScan::Forward)
+                && self.date_state(&until_key)?.is_none_or(|m| stop > m)
+            {
                 self.store.set_state(&until_key, stop)?;
             }
             total += count;
-            self.log(format!("disclosures/{name} {cursor}..{stop}: {count}"));
-            cursor = stop + 1.days();
+            self.log(format!("disclosures/{name} {start}..{stop}: {count}"));
+            match scan {
+                DisclosureScan::Forward if stop < end => first = stop + 1.days(),
+                DisclosureScan::Backfill if start > first => end = start - 1.days(),
+                _ => break,
+            }
         }
         Ok(total as i64)
     }
@@ -321,7 +342,7 @@ impl<'a> Pipeline<'a> {
                         None => end - (initial_days - 1).days(),
                     },
                 };
-                total += self.stream(name, first.max(earliest), end, true)?;
+                total += self.stream(name, first.max(earliest), end, DisclosureScan::Forward)?;
             }
             Ok(total)
         })
@@ -892,7 +913,7 @@ impl<'a> Pipeline<'a> {
                 if since < covered {
                     // fill the older gap, then continue from the watermark below
                     disclosures += self.run("disclosures", || {
-                        self.stream(name, since, covered - 1.days(), false)
+                        self.stream(name, since, covered - 1.days(), DisclosureScan::Backfill)
                     })?;
                 }
             }
