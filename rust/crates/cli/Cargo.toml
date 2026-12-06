@@ -1,0 +1,35 @@
+[package]
+name = "kapetl"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Browserless ETL for public KAP (kap.org.tr) data into an offline SQLite database"
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "kapetl"
+path = "src/main.rs"
+
+[dependencies]
+kapetl-types = { workspace = true }
+kapetl-parse = { workspace = true }
+kapetl-net = { workspace = true }
+kapetl-store = { workspace = true }
+kapetl-documents = { workspace = true }
+anyhow = { workspace = true }
+serde_json = { workspace = true }
+clap = { workspace = true, features = ["derive", "env"] }
+rayon = { workspace = true }
+chrono = { workspace = true }
+tempfile = { workspace = true }
+regex = { workspace = true }
+rusqlite = { workspace = true }
+csv = "1"
+dirs = "6"
+tiny_http = "0.12"
+form_urlencoded = "1"
+
+[dev-dependencies]
+zip = { workspace = true }

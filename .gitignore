@@ -25,3 +25,5 @@ target
 *.sqlite-wal
 *.sqlite-shm
 kap_files/
+__pycache__/
+*.pyc

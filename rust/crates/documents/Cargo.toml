@@ -1,0 +1,21 @@
+[package]
+name = "kapetl-documents"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Deterministic, pre-AI handling of KAP attachments (sniff, text, OCR, classification, fields)"
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+regex = { workspace = true }
+zip = { workspace = true }
+quick-xml = { workspace = true }
+tempfile = { workspace = true }
+html-escape = { workspace = true }
+lopdf = { version = "0.48", default-features = false }
+infer = "0.22"
+calamine = "0.39"
+flate2 = "1"
+memchr = "2"
+encoding_rs = "0.8"

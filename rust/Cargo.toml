@@ -1,0 +1,41 @@
+[workspace]
+resolver = "2"
+members = ["crates/types", "crates/parse", "crates/net", "crates/store", "crates/documents", "crates/cli"]
+
+[workspace.package]
+version = "0.2.0"
+edition = "2021"
+license = "MIT"
+
+[workspace.dependencies]
+anyhow = "1"
+thiserror = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ureq = { version = "2", features = ["cookies", "json"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+quick-xml = "0.36"
+regex = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+clap = { version = "4", features = ["derive"] }
+rayon = "1"
+html-escape = "0.2"
+tempfile = "3"
+kapetl-types = { path = "crates/types" }
+kapetl-parse = { path = "crates/parse" }
+kapetl-net = { path = "crates/net" }
+kapetl-store = { path = "crates/store" }
+kapetl-documents = { path = "crates/documents" }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+
+# Release code with symbols for samply / perf / WPA (`cargo build --profile profiling`).
+# panic stays "unwind": the document layer catches panics from PDF parsing.
+[profile.profiling]
+inherits = "release"
+debug = true
+strip = "none"
