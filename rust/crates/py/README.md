@@ -32,7 +32,7 @@ db.financials("ASELSAN", year="2025", period="yıllık")["rows"][:5]
 db.query("SELECT count(*) AS n FROM statement_cells")   # read-only SQL
 ```
 
-Rows come back as lists of `dict`, ready for `pandas.DataFrame`. Failures raise `kapetl.KapError`; rate limiting by the site raises `kapetl.BlockedError`.
+Read methods (`find`, `company`, `financials`, `news`, `search`, `calendar`) only read the local database; pass `refresh=True` to fetch what is newer from KAP first. Rows come back as lists of `dict`, ready for `pandas.DataFrame`. Failures raise `kapetl.KapError`; rate limiting by the site raises `kapetl.BlockedError`.
 
 ## Offline CLI and HTTP quickstart for agents
 

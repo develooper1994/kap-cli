@@ -67,6 +67,22 @@ Dönemler (`--period`, `--periods`) `3 aylık`, `6 aylık`, `9 aylık`, `yıllı
 
 Okuma komutları `--format table|json|jsonl|csv` alır; çıktı doğrudan başka bir programa, `jq`’ya veya bir tabloya verilebilir. `sql` salt okunur bağlantı kullanır.
 
+Okuma komutları yalnızca yerel veritabanını okur, KAP’a gitmez; veri yoksa ya da eskiyse kendiliğinden indirmez. Önce güncel veri istenirse `--refresh` verilir: komut, okuduğu verinin `update`’teki karşılığını artımlı olarak (yalnızca kayıtlı olandan yenisini) çeker, sonra okur.
+
+| Komut | `--refresh` önce şunu çeker |
+| --- | --- |
+| `find` | şirket, fon, endeks ve sektör listeleri (7 günden eskiyse) |
+| `company`, `financials` | listeler, şirket bildirimleri ve yeni finansal tablolar |
+| `news` | listeler, şirket ve fon bildirimleri |
+| `search` | bildirimler ve son günlerin bildirim metinleri |
+| `calendar` | beklenen bildirimler ve hak kullanımları |
+
+```console
+kapetl financials aselsan --refresh       # önce yeni tabloları çek, sonra göster
+```
+
+Python’da aynı seçenek `refresh=True`: `db.news("aselsan", refresh=True)`.
+
 ## Kod ile kullanım
 
 Bir yapay zekâ ajanı veya defter (notebook) veriyi üç yoldan alabilir:

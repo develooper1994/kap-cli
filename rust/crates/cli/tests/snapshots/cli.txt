@@ -23,6 +23,7 @@ kapetl ca
 kapetl calendar
   --days default=30
   --format [table|json|jsonl|csv] default=table
+  --refresh flag
   <name>
 kapetl capabilities
   --format [json] default=json
@@ -31,6 +32,7 @@ kapetl check
   --format [table|json|jsonl|csv] default=table
 kapetl company
   --format [table|json|jsonl|csv] default=json
+  --refresh flag
   <name> required
 kapetl details
   --class
@@ -70,12 +72,14 @@ kapetl financials
   --all-rows flag
   --format [table|json|jsonl|csv] default=table
   --period
+  --refresh flag
   --table default=bilanço,gelir
   --year
   <name> required
 kapetl find
   --format [table|json|jsonl|csv] default=table
   --limit default=20
+  --refresh flag
   <text> required
 kapetl init
 kapetl items
@@ -98,12 +102,14 @@ kapetl news
   --days default=7
   --format [table|json|jsonl|csv] default=table
   --limit default=50
+  --refresh flag
   <name>
 kapetl reference
 kapetl schema
 kapetl search
   --format [table|json|jsonl|csv] default=table
   --limit default=20
+  --refresh flag
   <text> required
 kapetl serve
   --address default=127.0.0.1:8765

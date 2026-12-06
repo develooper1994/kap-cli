@@ -325,3 +325,30 @@ fn parse_date_takes_the_iso_date_prefix() {
     assert!(parse_date("05.12.2026").is_err());
     assert!(parse_date("2026-02-30").is_err());
 }
+
+#[test]
+fn refresh_fetches_only_what_the_read_needs() {
+    let store = Store::open_in_memory().unwrap();
+    let transport = Arc::new(MockTransport::new());
+    let sleeper = RecordingSleeper::new();
+    let c = client(&transport, &sleeper);
+    let mut p = Pipeline::new(&store, Some(&c), quiet());
+    p.today = day(2026, 12, 5);
+    // names were loaded today: Refresh::Names asks nothing
+    store
+        .set_state("reference.loaded_on", "2026-12-05")
+        .unwrap();
+    p.refresh(kapetl::pipeline::Refresh::Names).unwrap();
+    assert_eq!(c.requests(), 0);
+    // company reads: new company disclosures (one request), then statements for new
+    // financial-report disclosures (none here, so no archive request)
+    transport.push(MockOutcome::json(
+        &json!([disclosure(1, "ODA")]).to_string(),
+    ));
+    let summary = p.refresh(kapetl::pipeline::Refresh::Statements).unwrap();
+    assert_eq!(summary["disclosures"], 1);
+    assert_eq!(summary["statements"], 0);
+    assert_eq!(c.requests(), 1);
+    let news = kapetl::read::news(&store, None, 7, None, 10, p.today).unwrap();
+    assert_eq!(news.len(), 1, "the read sees the refreshed row");
+}

@@ -11,7 +11,7 @@ use pyo3::prelude::*;
 use pyo3::types::PyBytes;
 use serde_json::Value;
 
-use kapetl::pipeline::{self, DetailFilter, Pipeline};
+use kapetl::pipeline::{self, DetailFilter, Pipeline, Refresh};
 use kapetl::read;
 use kapetl_net::KapClient;
 use kapetl_store::{names, Store};
@@ -62,6 +62,14 @@ struct Database {
 }
 
 impl Database {
+    /// `refresh=True` on a read method: fetch what the read needs from KAP first (network).
+    fn refresh(&self, py: Python<'_>, refresh: bool, what: Refresh) -> PyResult<()> {
+        if refresh {
+            self.detached(py, true, false, |p| p.refresh(what))?;
+        }
+        Ok(())
+    }
+
     /// Run a long job without holding the GIL, so other Python threads keep running. The job
     /// gets its own connection to the same file (and a KAP client when `online`). An in-memory
     /// database cannot be reopened, so there the job runs on this connection with the GIL held.
@@ -156,18 +164,33 @@ impl Database {
     }
 
     /// Companies, funds, indices, sectors and items whose code or name fits `text`.
-    #[pyo3(signature = (text, limit=20))]
-    fn find<'py>(&self, py: Python<'py>, text: &str, limit: usize) -> PyResult<Bound<'py, PyAny>> {
+    #[pyo3(signature = (text, limit=20, refresh=false))]
+    fn find<'py>(
+        &self,
+        py: Python<'py>,
+        text: &str,
+        limit: usize,
+        refresh: bool,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        self.refresh(py, refresh, Refresh::Names)?;
         to_py(py, &read::find(&self.store, text, limit).map_err(err)?)
     }
 
     /// One company's summary by code or name ("ASELS", "aselsan").
-    fn company<'py>(&self, py: Python<'py>, name: &str) -> PyResult<Bound<'py, PyAny>> {
+    #[pyo3(signature = (name, refresh=false))]
+    fn company<'py>(
+        &self,
+        py: Python<'py>,
+        name: &str,
+        refresh: bool,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        self.refresh(py, refresh, Refresh::Statements)?;
         to_py(py, &read::company_summary(&self.store, name).map_err(err)?)
     }
 
     /// Statement lines of a company: {"statement": heading, "rows": [...]}.
-    #[pyo3(signature = (name, year=None, period=None, table="bilanço,gelir", all_rows=false))]
+    #[pyo3(signature = (name, year=None, period=None, table="bilanço,gelir", all_rows=false, refresh=false))]
+    #[allow(clippy::too_many_arguments)]
     fn financials<'py>(
         &self,
         py: Python<'py>,
@@ -176,14 +199,16 @@ impl Database {
         period: Option<&str>,
         table: &str,
         all_rows: bool,
+        refresh: bool,
     ) -> PyResult<Bound<'py, PyAny>> {
+        self.refresh(py, refresh, Refresh::Statements)?;
         let (heading, rows) =
             read::financials(&self.store, name, year, period, table, all_rows).map_err(err)?;
         to_py(py, &serde_json::json!({"statement": heading, "rows": rows}))
     }
 
     /// Loaded disclosures, newest first.
-    #[pyo3(signature = (name=None, days=7, disclosure_class=None, limit=50))]
+    #[pyo3(signature = (name=None, days=7, disclosure_class=None, limit=50, refresh=false))]
     fn news<'py>(
         &self,
         py: Python<'py>,
@@ -191,7 +216,9 @@ impl Database {
         days: i64,
         disclosure_class: Option<&str>,
         limit: i64,
+        refresh: bool,
     ) -> PyResult<Bound<'py, PyAny>> {
+        self.refresh(py, refresh, Refresh::Disclosures)?;
         let rows = read::news(
             &self.store,
             name,
@@ -205,13 +232,15 @@ impl Database {
     }
 
     /// Expected filings and corporate actions in the next `days` days.
-    #[pyo3(signature = (name=None, days=30))]
+    #[pyo3(signature = (name=None, days=30, refresh=false))]
     fn calendar<'py>(
         &self,
         py: Python<'py>,
         name: Option<&str>,
         days: i64,
+        refresh: bool,
     ) -> PyResult<Bound<'py, PyAny>> {
+        self.refresh(py, refresh, Refresh::Calendar)?;
         to_py(
             py,
             &read::calendar(&self.store, name, days, pipeline::today()).map_err(err)?,
@@ -219,8 +248,15 @@ impl Database {
     }
 
     /// Full-text search (FTS5) in loaded disclosure text.
-    #[pyo3(signature = (text, limit=20))]
-    fn search<'py>(&self, py: Python<'py>, text: &str, limit: i64) -> PyResult<Bound<'py, PyAny>> {
+    #[pyo3(signature = (text, limit=20, refresh=false))]
+    fn search<'py>(
+        &self,
+        py: Python<'py>,
+        text: &str,
+        limit: i64,
+        refresh: bool,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        self.refresh(py, refresh, Refresh::Texts)?;
         to_py(py, &read::search(&self.store, text, limit).map_err(err)?)
     }
 

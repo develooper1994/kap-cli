@@ -78,6 +78,14 @@ struct Out {
     format: Format,
 }
 
+/// `--refresh` on the read commands.
+#[derive(Args, Clone)]
+struct RefreshArg {
+    /// First fetch from KAP what is newer than the stored data (network), then read
+    #[arg(long)]
+    refresh: bool,
+}
+
 #[derive(Args, Clone)]
 struct OutJson {
     #[arg(long, value_enum, default_value = "json")]
@@ -285,12 +293,16 @@ enum Command {
         #[arg(long, default_value_t = 20)]
         limit: usize,
         #[command(flatten)]
+        refresh: RefreshArg,
+        #[command(flatten)]
         out: Out,
     },
     /// Summary of one company
     Company {
         /// Stock code or name
         name: String,
+        #[command(flatten)]
+        refresh: RefreshArg,
         #[command(flatten)]
         out: OutJson,
     },
@@ -310,6 +322,8 @@ enum Command {
         #[arg(long)]
         all_rows: bool,
         #[command(flatten)]
+        refresh: RefreshArg,
+        #[command(flatten)]
         out: Out,
     },
     /// Loaded disclosures, newest first, optionally for a company
@@ -322,6 +336,8 @@ enum Command {
         #[arg(long, default_value_t = 50)]
         limit: i64,
         #[command(flatten)]
+        refresh: RefreshArg,
+        #[command(flatten)]
         out: Out,
     },
     /// Expected filings and corporate actions ahead
@@ -329,6 +345,8 @@ enum Command {
         name: Option<String>,
         #[arg(long, default_value_t = 30)]
         days: i64,
+        #[command(flatten)]
+        refresh: RefreshArg,
         #[command(flatten)]
         out: Out,
     },
@@ -351,6 +369,8 @@ enum Command {
         text: String,
         #[arg(long, default_value_t = 20)]
         limit: i64,
+        #[command(flatten)]
+        refresh: RefreshArg,
         #[command(flatten)]
         out: Out,
     },
@@ -378,6 +398,23 @@ impl Command {
                 | Command::Sql { .. }
                 | Command::Search { .. }
         ) && !matches!(self, Command::Serve { live: false, .. })
+            || self.refresh().is_some()
+    }
+
+    /// What `--refresh` brings up to date before this read command runs.
+    fn refresh(&self) -> Option<pipeline::Refresh> {
+        use pipeline::Refresh as R;
+        let (flag, what) = match self {
+            Command::Find { refresh, .. } => (refresh, R::Names),
+            Command::Company { refresh, .. } | Command::Financials { refresh, .. } => {
+                (refresh, R::Statements)
+            }
+            Command::News { refresh, .. } => (refresh, R::Disclosures),
+            Command::Search { refresh, .. } => (refresh, R::Texts),
+            Command::Calendar { refresh, .. } => (refresh, R::Calendar),
+            _ => return None,
+        };
+        flag.refresh.then_some(what)
     }
 }
 
@@ -496,6 +533,9 @@ fn run(cli: Cli) -> Result<u8> {
 
 fn dispatch(command: Command, db: &Path, store: &Store, p: &Pipeline) -> Result<u8> {
     let today = p.today;
+    if let Some(what) = command.refresh() {
+        p.refresh(what)?;
+    }
     match command {
         Command::Init => println!("{} ready", db.display()),
         Command::Status => print_json(&read::status(store, db)?)?,
@@ -764,8 +804,9 @@ fn dispatch(command: Command, db: &Path, store: &Store, p: &Pipeline) -> Result<
             text,
             limit: n,
             out,
+            ..
         } => print_rows(&read::find(store, &text, n)?, out.format)?,
-        Command::Company { name, out } => {
+        Command::Company { name, out, .. } => {
             print_rows(&[read::company_summary(store, &name)?], out.format)?
         }
         Command::Financials {
@@ -775,6 +816,7 @@ fn dispatch(command: Command, db: &Path, store: &Store, p: &Pipeline) -> Result<
             table,
             all_rows,
             out,
+            ..
         } => {
             let (heading, rows) = read::financials(
                 store,
@@ -793,13 +835,16 @@ fn dispatch(command: Command, db: &Path, store: &Store, p: &Pipeline) -> Result<
             class: c,
             limit: n,
             out,
+            ..
         } => {
             print_rows(
                 &read::news(store, name.as_deref(), days, c.as_deref(), n, today)?,
                 out.format,
             )?;
         }
-        Command::Calendar { name, days, out } => {
+        Command::Calendar {
+            name, days, out, ..
+        } => {
             print_rows(
                 &read::calendar(store, name.as_deref(), days, today)?,
                 out.format,
@@ -826,6 +871,7 @@ fn dispatch(command: Command, db: &Path, store: &Store, p: &Pipeline) -> Result<
             text,
             limit: n,
             out,
+            ..
         } => print_rows(&read::search(store, &text, n)?, out.format)?,
         Command::Capabilities { .. } | Command::Sql { .. } => {
             unreachable!("handled before the store is opened")
