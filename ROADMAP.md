@@ -38,6 +38,21 @@ Amaç: dondurmadan önce, sonradan değiştirmesi pahalı olan her şeye bir kez
 - JSON çıktıları ve `serve` yanıtları için de CLI/şema/Python’daki gibi anlık görüntü testleri (kapsama alınanlar için).
 - Kullanımdan kaldırma kuralı: 1.0 sonrasında bir seçenek ya da sütun önce bir MINOR sürümde “kullanımdan kalkacak” uyarısıyla işaretlenir, en erken bir sonraki MAJOR’da kaldırılır. README’ye yazılır.
 
+**Gözden geçirme bulguları** (Aralık 2026):
+
+| Bulgu | Sonuç |
+| --- | --- |
+| `items --template` yalnızca büyük harf | Düzeltildi: harf büyüklüğü önemsiz, eski yazım geçerli. |
+| `--period` değerleri belgesiz | Düzeltildi: yardım metni ve README kabul edilen yazımları listeliyor. |
+| `check --bundle` yeni yolda 0 | Düzeltildi: 2 dönüyor. |
+| `status`, `schema` için `--format` yok | Olduğu gibi kalıyor: `status` iç içe bir JSON nesnesi, `schema` SQL metni; tabloya dökülecek satırları yok. |
+| `company` ve `sql` varsayılanı JSON | Olduğu gibi kalıyor: `company` tek bir iç içe kayıt, `sql` çoğunlukla betiklerden çağrılıyor; `--format table` ikisinde de var. |
+| Kullanımdan kaldırma kuralı | README’ye yazıldı (“Kararlılık”). |
+| Python’da uzun çağrılar GIL’i tutuyor | Düzeltildi: ağ işleri ve `load_archive` GIL’i bırakıyor; imzalar değişmedi. |
+| Hata türleri (`KapError`, `BlockedError`) | Olduğu gibi kalıyor; mesajlar artık çözüm önerisi içeriyor. |
+| Şema adları, indeksler, `v_*` görünümleri | Açık. |
+| JSON çıktıları ve `serve` için anlık görüntü testleri | Kapsam kararlarını bekliyor. |
+
 **Çıkış:** dört kapsam kararı README’de; gözden geçirme bulgularının hepsi ya düzeltilmiş ya da “olduğu gibi kalıyor” diye kayda geçmiş; kapsamdaki her arayüzün anlık görüntü testi var; v0.3.0 yayımlandı.
 
 ## Aşama 2 — v0.4.0: sağlamlık ve belgeler
@@ -48,7 +63,8 @@ Amaç: 1.0 kullanıcısının beklediği işletim güvenini sağlamak. Bu aşama
 - Sıfırdan kurulum testi: boş veritabanına `kapetl build` (varsayılan aralık) bir kez baştan sona; süre, istek sayısı ve veritabanı boyutu PROFILING.md’ye. KAP’a yük bindirmemek için tek seferlik ve `--interval 1` ile. (C, sizin onayınızla.)
 - 0.1 Python sürümüyle ve 0.2 ile oluşturulmuş gerçek bir veritabanının açılıp taşındığının denenmesi. (C)
 - İngilizce kısa README (PyPI ve crates.io sayfaları için): ne yapar, kurulum, üç örnek, Türkçe README’ye bağlantı. (C)
-- Hata mesajları: en sık beş hata (WAF/429, ağ yok, veritabanı kilitli, bilinmeyen şirket adı, daha yeni şema) için anlaşılır mesaj ve çözüm önerisi; testlerle. (C)
+- Hata mesajları: en sık beş hata (WAF/429, ağ yok, veritabanı kilitli, bilinmeyen şirket adı, daha yeni şema) için anlaşılır mesaj ve çözüm önerisi; testlerle. (C) — Tamam: beşinin de mesajı çözüm söylüyor (ilk üçü için ortak `pipeline::hint`, testli).
+- İngilizce README — Tamam: [rust/crates/py/README.md](rust/crates/py/README.md), PyPI ve crates.io sayfası.
 - Fuzzing ve Miri CI’da yeşil; açık güvenlik bildirimi yok (`cargo-deny`). (C)
 
 **Çıkış:** yukarıdakilerin hepsi tamam; v0.4.0 yayımlandı ve kapsamdaki arayüzlerde 0.3.0’dan beri kırıcı değişiklik yok.

@@ -1,55 +1,41 @@
-# kapetl (Python)
+# kapetl
 
-KAP'ın ([kap.org.tr](https://www.kap.org.tr)) herkese açık verisini tarayıcı olmadan çekip çevrimdışı bir SQLite veritabanına yazan ETL. Çekirdek Rust ile yazılmıştır; bu paket aynı motoru Python'dan kullanır ve `kapetl` komutunu da kurar.
+Browserless ETL for public data from KAP ([kap.org.tr](https://www.kap.org.tr)), Turkey's Public Disclosure Platform, into one offline SQLite file. Companies, funds, indices, sectors, financial statements, disclosures and their attachments, expected filings and corporate actions. No browser, cookies or API key. The core is Rust: a single binary for servers, CI and scheduled jobs, also usable from Python.
 
+Companies, indices, periods and statement items are given by code or name (`ASELS`, `aselsan`, `"BIST 30"`, `yıllık`); KAP's internal ids are never needed.
+
+## Install
+
+| Way | Command |
+| --- | --- |
+| Python | `pip install kapetl` (the `kapetl` command and `import kapetl`; CPython 3.9+, no Rust needed) |
+| Rust | `cargo install kapetl` (Rust 1.89+) |
+| Binary | an archive for your platform from [Releases](https://github.com/develooper1994/kap-cli/releases) |
+
+## Examples
+
+```console
+kapetl build --since 2024-01-01                       # create the offline database (resumable)
+kapetl update                                         # daily: new disclosures, texts, statements
+kapetl financials aselsan --period yıllık --format csv
+kapetl news "iş bankası" --days 30 --format json
+kapetl sql "SELECT stock_code, title FROM v_companies WHERE listing = 'traded'"
 ```
-pip install kapetl
-```
-
-Wheel'ler Linux (x86_64, aarch64, musl), Windows ve macOS (universal2) için, CPython 3.9 ve sonrası (abi3) içindir. Rust derleyicisi gerekmez.
-
-## Kullanım
 
 ```python
 import kapetl
 
-db = kapetl.Database()            # varsayılan yol: KAPETL_DB ya da kullanıcı veri dizini
-db.reference()                    # şirketler, fonlar, sektörler, endeksler
-db.update()                       # son bildirimler, detaylar, tablolar
-
-db.find("aselsan")                # isimle ara; numara gerekmez
-db.company("ASELSAN")             # özet, sektör, endeksler, işlem durumu
-fin = db.financials("ASELSAN", year="2025", period="12")
-fin["heading"], fin["rows"][:5]
-
-db.news("THY", days=3)            # son bildirimler
-db.calendar(days=30)              # beklenen bildirimler
-db.search("temettü")              # tam metin arama
-db.latest()                       # canlı akış (ağ)
-
-db.query("SELECT count(*) AS n FROM statement_cells")   # salt okunur SQL
+db = kapetl.Database()             # $KAPETL_DB or the user data directory
+db.update()                        # network: paced, one request at a time
+db.company("ASELSAN")
+db.financials("ASELSAN", year="2025", period="yıllık")["rows"][:5]
+db.query("SELECT count(*) AS n FROM statement_cells")   # read-only SQL
 ```
 
-Satırlar `dict` listesi olarak döner, bu yüzden pandas'a doğrudan verilebilir: `pandas.DataFrame(db.news())`.
+Rows come back as lists of `dict`, ready for `pandas.DataFrame`. Failures raise `kapetl.KapError`; rate limiting by the site raises `kapetl.BlockedError`.
 
-Ağ çağrıları KAP'ı yormamak için istekler arasında `interval` saniye bekler (varsayılan 0,5). Site isteği engellerse `kapetl.BlockedError`, diğer hatalarda `kapetl.KapError` fırlatılır.
+## More
 
-### Ağ olmadan
+The full documentation is in Turkish: [README](https://github.com/develooper1994/kap-cli#readme), including the database tables, the read-only JSON API (`kapetl serve`), access limits and the stability promise. kapetl is not affiliated with KAP, MKK or Borsa İstanbul; use of KAP content is subject to KAP's terms.
 
-```python
-kapetl.parse_statement(open("tablo.xls", "rb").read())   # KAP finansal tablo dosyası
-kapetl.analyse_document(pdf_bytes, file_name="ek.pdf")    # PDF/XLSX/DOCX metni
-kapetl.fold("İSTANBUL")                                   # Türkçe büyük/küçük harf katlama
-kapetl.api_reference()                                    # bilinen KAP çağrıları
-```
-
-### Komut satırı
-
-`kapetl` komutu Rust ikilisiyle aynıdır: `kapetl build`, `kapetl update`, `kapetl company ASELSAN`, `kapetl financials ASELSAN --format csv`, `kapetl serve`, `kapetl check`. `kapetl --help` hepsini listeler. Python içinden `kapetl.cli(["status"])`.
-
-## Notlar
-
-- Fon fiyatları ve fon verileri bu paketin konusu değildir; onlar için [tefas-cli](https://github.com/develooper1994/tefas-cli).
-- Ayrıntılı belgeler, şema ve veri kaynakları: [depo](https://github.com/develooper1994/kap-cli).
-
-Lisans: MIT.
+License: MIT.

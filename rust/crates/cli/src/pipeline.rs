@@ -47,6 +47,36 @@ pub fn is_blocked(error: &anyhow::Error) -> bool {
         .any(|e| e.downcast_ref::<KapError>().is_some_and(|k| k.blocked))
 }
 
+/// What to do about `error`, for the most common failures: the site limiting requests, no
+/// network, and a database that another program is writing to. `None` when there is no advice.
+pub fn hint(error: &anyhow::Error) -> Option<&'static str> {
+    for e in error.chain() {
+        if let Some(k) = e.downcast_ref::<KapError>() {
+            if k.blocked {
+                return Some(
+                    "Wait a while and run the same command again; finished parts are kept.",
+                );
+            }
+            if k.status.is_none() && k.message.starts_with("Could not reach KAP") {
+                return Some(
+                    "Check the internet connection (and HTTPS_PROXY, if you use a proxy), then run the same command again; finished parts are kept.",
+                );
+            }
+        }
+        if let Some(rusqlite::Error::SqliteFailure(f, _)) = e.downcast_ref::<rusqlite::Error>() {
+            if matches!(
+                f.code,
+                rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked
+            ) {
+                return Some(
+                    "Another program (perhaps another kapetl) is writing to this database. Wait for it to finish, or give a different file with --db.",
+                );
+            }
+        }
+    }
+    None
+}
+
 fn rows_of(value: Value) -> Vec<Value> {
     match value {
         Value::Array(rows) => rows,
@@ -968,6 +998,31 @@ pub fn attachment_path(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn common_errors_get_a_hint() {
+        let blocked = KapError {
+            message: "KAP returned HTTP 429 for x.".into(),
+            status: Some(429),
+            blocked: true,
+        };
+        assert!(hint(&anyhow::Error::new(blocked).context("details"))
+            .unwrap()
+            .contains("finished parts are kept"));
+        let offline = KapError::new("Could not reach KAP for x: io: refused");
+        assert!(hint(&offline.into())
+            .unwrap()
+            .contains("internet connection"));
+        let locked = rusqlite::Error::SqliteFailure(rusqlite::ffi::Error::new(5), None);
+        assert!(hint(&anyhow::Error::new(locked).context("status"))
+            .unwrap()
+            .contains("--db"));
+        assert_eq!(
+            hint(&KapError::new("Disclosure 5 was not found.").into()),
+            None
+        );
+        assert_eq!(hint(&anyhow!("No company matches 'x'.")), None);
+    }
 
     #[test]
     fn attachment_names_are_safe() {
