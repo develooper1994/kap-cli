@@ -115,6 +115,21 @@ pub struct DetailFilter {
     pub member_oids: Option<Vec<String>>,
 }
 
+/// What a read command needs fresh before it reads (`--refresh`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Refresh {
+    /// names of companies, funds, indices and sectors (`find`)
+    Names,
+    /// disclosures and new statements of companies (`company`, `financials`)
+    Statements,
+    /// disclosures of companies and funds (`news`)
+    Disclosures,
+    /// disclosures and their text (`search`)
+    Texts,
+    /// names, expected filings and corporate actions (`calendar`)
+    Calendar,
+}
+
 #[derive(Debug, Default, Clone)]
 pub struct AttachmentFilter {
     pub extensions: Vec<String>,
@@ -968,6 +983,42 @@ impl<'a> Pipeline<'a> {
     }
 
     /// The incremental daily job.
+    /// The part of [`Pipeline::update`] a read command depends on, so that `--refresh` reads
+    /// current data. Incremental like `update`: only what is newer than the stored watermarks.
+    pub fn refresh(&self, what: Refresh) -> Result<Value> {
+        let details = || {
+            self.details(&DetailFilter {
+                limit: Some(500),
+                since: Some(self.today - (OVERLAP_DAYS + 7).days()),
+                ..Default::default()
+            })
+        };
+        let summary = match what {
+            Refresh::Names => json!({"reference": self.reference_if_stale()?}),
+            Refresh::Statements => json!({
+                "reference": self.reference_if_stale()?,
+                "disclosures": self.disclosures(None, None, false, 30)?,
+                "statements": self.statements_new(50)?,
+            }),
+            Refresh::Disclosures => json!({
+                "reference": self.reference_if_stale()?,
+                "disclosures": self.disclosures(None, None, true, 30)?,
+            }),
+            Refresh::Texts => json!({
+                "disclosures": self.disclosures(None, None, true, 30)?,
+                "details": details()?,
+            }),
+            // a named calendar resolves the company through the reference lists
+            Refresh::Calendar => json!({
+                "reference": self.reference_if_stale()?,
+                "expected": self.expected(None, None, true)?,
+                "ca": self.ca(None)?,
+            }),
+        };
+        self.log(format!("refresh: {summary}"));
+        Ok(summary)
+    }
+
     pub fn update(
         &self,
         details_limit: usize,

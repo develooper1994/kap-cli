@@ -4,6 +4,10 @@ Bu dosya [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) biçimini, 
 
 ## [Unreleased]
 
+### Eklendi
+
+- `--refresh`: `find`, `company`, `financials`, `news`, `search` ve `calendar` önce okudukları verinin `update`’teki karşılığını KAP’tan artımlı olarak çeker, sonra yerel veritabanından okur. Python’da aynı metotlara `refresh=False` parametresi. Varsayılan davranış (yalnızca yerel okuma) değişmedi.
+
 ## [0.3.0] - 2026-12-06
 
 ### Değişti
