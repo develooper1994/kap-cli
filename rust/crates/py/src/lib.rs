@@ -54,6 +54,9 @@ fn to_py<'py, T: serde::Serialize + ?Sized>(
 struct Database {
     store: Store,
     path: PathBuf,
+    /// Where detached jobs reopen the database: `path` made absolute when the database was
+    /// opened, so a later change of the working directory does not move it; `None` in memory.
+    job_path: Option<PathBuf>,
     interval: f64,
     lang: String,
 }
@@ -69,9 +72,8 @@ impl Database {
         verbose: bool,
         job: impl FnOnce(&Pipeline) -> anyhow::Result<T> + Send,
     ) -> PyResult<T> {
-        let (path, interval, lang) = (self.path.clone(), self.interval, self.lang.clone());
-        let in_memory = path.as_os_str().is_empty() || path.as_os_str() == ":memory:";
-        if in_memory {
+        let (interval, lang) = (self.interval, self.lang.clone());
+        let Some(path) = self.job_path.clone() else {
             let client = online.then(|| client(interval, &lang));
             return job(&Pipeline::new(
                 &self.store,
@@ -79,7 +81,7 @@ impl Database {
                 Self::quiet(verbose),
             ))
             .map_err(err);
-        }
+        };
         py.detach(move || {
             let store = Store::open(&path)?;
             let client = online.then(|| client(interval, &lang));
@@ -113,9 +115,16 @@ impl Database {
             std::fs::create_dir_all(parent).map_err(|e| KapError::new_err(e.to_string()))?;
         }
         let store = Store::open(&path).map_err(err)?;
+        let in_memory = path.as_os_str().is_empty() || path.as_os_str() == ":memory:";
+        let job_path = if in_memory {
+            None
+        } else {
+            Some(std::path::absolute(&path).map_err(|e| KapError::new_err(e.to_string()))?)
+        };
         Ok(Database {
             store,
             path,
+            job_path,
             interval,
             lang: lang.to_string(),
         })

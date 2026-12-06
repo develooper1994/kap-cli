@@ -47,6 +47,20 @@ def test_in_memory_database_keeps_loaded_data(tmp_path):
     assert db.status()["counts"]["statements"] == 1
 
 
+def test_jobs_use_the_database_opened_before_a_directory_change(tmp_path, monkeypatch):
+    archive = tmp_path / "market.zip"
+    with zipfile.ZipFile(archive, "w") as zf:
+        zf.writestr("ASELS_1500_2025_4.xls", (DATA / "asels.xls").read_bytes())
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    monkeypatch.chdir(tmp_path / "a")
+    db = kapetl.Database("kap.sqlite")
+    monkeypatch.chdir(tmp_path / "b")
+    assert db.load_archive(archive) == 1
+    assert db.status()["counts"]["statements"] == 1
+    assert not (tmp_path / "b" / "kap.sqlite").exists()
+
+
 def test_documents_and_helpers():
     result = kapetl.analyse_document(b"Temett\xc3\xbc da\xc4\x9f\xc4\xb1t\xc4\xb1m\xc4\xb1", file_name="a.txt",
                                      title="Kar Payı Dağıtımına İlişkin Bildirim")
