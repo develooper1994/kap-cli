@@ -24,7 +24,7 @@
 ## İsteklerle ekran arasındaki ilişki
 
 - Üye arama sonucu birden çok kuruluş içerebilir. Kullanıcıya seçenekleri göstermek için `title`, sonraki sorgu için seçilen satırdaki `mkkMemberOid` kullanılır. [İstek ayrıntıları](API.md)
-- Ana sayfanın şirket ve fon sekmeleri aynı liste adresine JSON gönderir. Şirket isteğinde `memberTypes`, fon isteğinde `fundTypes` var ve tarihler `GG.AA.YYYY` biçiminde. Detaylı Sorgulama ve Beklenen Bildirimler istekleri farklı alan adları ve `YYYY-AA-GG` kullanıyor. Gövde örnekleri [api-reference.json](api-reference.json) dosyasında.
+- Ana sayfanın şirket ve fon sekmeleri aynı liste adresine JSON gönderir. Şirket isteğinde `memberTypes`, fon isteğinde `fundTypes` var ve tarihler `GG.AA.YYYY` biçiminde. Detaylı Sorgulama ve Beklenen Bildirimler istekleri farklı alan adları ve `YYYY-AA-GG` kullanıyor. Gövde örnekleri [api-reference.json](rust/crates/cli/api-reference.json) dosyasında.
 - `disclosureIndex` kullanıcıya açılan bildirim sayfasını tanımlar. İki dildeki eklerin ayrı dosya kimlikleri vardır. Aynı ek detay sayfasında iki yerde gösterilebildiği için bağlantılar dosya kimliğine göre tekilleştirilebilir. `1599128` numaralı kayıtta ise KAP açıkça sıfır ek gösteriyor. [İki ekli bildirim](https://www.kap.org.tr/tr/Bildirim/1600707) · [Eksiz bildirim](https://www.kap.org.tr/tr/Bildirim/1599128)
 
 ## api-anything deneyi
@@ -52,9 +52,9 @@ Tekrar kullanımda `call_operation` için `site=kap`, `op=findCompany`, `args={"
 
 - Tam metin aramasında kısmi eşleşmeler görüldü. Yalnızca ekte bulunan bir ifadenin beklenen bildirimi döndürdüğü henüz doğrulanamadı.
 - Hak kullanımı takviminde tarihsel ULUFA örneği bugün boş dizi döndürüyor. Karşılaştırma ayrıntıları [kapsam haritasında](KAPSAM.md). Tarihsel kapsama ilişkin bir garanti çıkarılamadı.
-- Eski cURL kayıtları (`Anasayfa`, `Bildirim`, `Bilgi Sorguları`, `js`) kaldırıldı; içerikleri [API.md](API.md) ve [api-reference.json](api-reference.json) ile değiştirildi. Bazıları çerez ve istemci IP bilgisi içeriyordu ve git geçmişinde hâlâ duruyor.
+- Eski cURL kayıtları (`Anasayfa`, `Bildirim`, `Bilgi Sorguları`, `js`) kaldırıldı; içerikleri [API.md](API.md) ve [api-reference.json](rust/crates/cli/api-reference.json) ile değiştirildi. Bazıları çerez ve istemci IP bilgisi içeriyordu ve git geçmişinde hâlâ duruyor.
 - `company-detail/disclosures/{grup}/{mkkMemberOid}` doğrulandı (ASELSAN `FAR` 72 satır). `cgif-table`, sürdürülebilirlik geçmişi ve `FILTERYFBF` yol biçimleri sitenin kodundan çözüldü (`observed`). `sgbf-data` ve `yfbf/get-old-history` hâlâ `candidate`.
 
 ## ETL canlı denemesi (5 Aralık 2026)
 
-`python -m kapetl` ile boş bir veritabanına: `reference` 49 istekte 1.537 şirket, 4.534 fon, 262 konu ve 103 kalem; `disclosures --days 5` 3.015 bildirim; `details --limit 30` 30 metin ve 14 ek; `expected` 22 şirket ve 1.537 fon penceresi; `ca` 51 olay yükledi. `statements --year 2026 --period 3` pazar ZIP’ini (24,5 MB) indirip 664 tabloyu yaklaşık 1,7 milyon satır olarak 2 dk 45 sn’de yükledi. `items` ASELSAN 2025 yıllık toplam varlıkları 431.587.329 bin TL verdi; aynı değer ASELS XLS tablosunun cari dönem sütunundadır.
+`kapetl` (o zamanki Python sürümü) ile boş bir veritabanına: `reference` 49 istekte 1.537 şirket, 4.534 fon, 262 konu ve 103 kalem; `disclosures --days 5` 3.015 bildirim; `details --limit 30` 30 metin ve 14 ek; `expected` 22 şirket ve 1.537 fon penceresi; `ca` 51 olay yükledi. `statements --year 2026 --period 3` pazar ZIP’ini (24,5 MB) indirip 664 tabloyu yaklaşık 1,7 milyon satır olarak 2 dk 45 sn’de yükledi. `items` ASELSAN 2025 yıllık toplam varlıkları 431.587.329 bin TL verdi; aynı değer ASELS XLS tablosunun cari dönem sütunundadır.

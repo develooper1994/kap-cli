@@ -1,6 +1,6 @@
 # KAP veri işlemleri
 
-KAP’ın herkese açık Türkçe sitesinin kullandığı okuma istekleri. Makine okunur tam liste [api-reference.json](api-reference.json) dosyasındadır: her kayıtta `method`, `path`, `parameters`, POST için örnek `body`, beklenen `response`, `evidence` ve `status` alanları bulunur.
+KAP’ın herkese açık Türkçe sitesinin kullandığı okuma istekleri. Makine okunur tam liste [api-reference.json](rust/crates/cli/api-reference.json) dosyasındadır: her kayıtta `method`, `path`, `parameters`, POST için örnek `body`, beklenen `response`, `evidence` ve `status` alanları bulunur.
 
 Adresler `https://www.kap.org.tr` köküne göredir. `/tr/` yerine `/en/` İngilizce içerik döndürür. İstemci `Accept-Language` ve JSON gövdeli isteklerde `Content-Type: application/json` gönderir. Çerez veya oturum gerekmez.
 
@@ -75,7 +75,7 @@ Tarih biçimi isteğe göre değişir: `disclosure/list/main` `GG.AA.YYYY`, `byC
 | | Sürdürülebilirlik geçmişi | `GET /tr/api/sustainability/get-history/{mkkMemberOid}/{tablo}/{kalem}` |
 | Listeler | Şirket, endeks, sektör, pazar, fon listesi dosyaları | `GET /tr/api/company/generic/...`, `/tr/api/company/{indices,sectors,markets}/...`, `/tr/api/fund/generic/...` |
 
-Gövde örnekleri ve yanıt alanları için [api-reference.json](api-reference.json).
+Gövde örnekleri ve yanıt alanları için [api-reference.json](rust/crates/cli/api-reference.json).
 
 ## Finansal analiz için birleştirme
 

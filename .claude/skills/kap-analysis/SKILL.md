@@ -5,9 +5,11 @@ description: Pull and analyse Turkish public company and fund data from KAP (kap
 
 # KAP analysis with kapetl
 
-`kapetl` (in this repo) loads public KAP data into one SQLite file with plain
-HTTPS, no browser and no key. Answer from the database; fetch only what is
-missing.
+`kapetl` (in this repo, Rust; also `pip install kapetl`) loads public KAP data
+into one SQLite file with plain HTTPS, no browser and no key. Answer from the
+database; fetch only what is missing. Run it as `kapetl ...` (binary or pip
+script); from a checkout without either, use
+`cargo run --release --manifest-path rust/Cargo.toml -p kapetl -- ...`.
 
 ## 1. Get the data
 
@@ -17,14 +19,14 @@ and retry with its code.
 
 ```bash
 export KAPETL_DB=kap.sqlite                     # or pass --db each time
-python -m kapetl status                         # what is loaded; start here
-python -m kapetl build --since 2020-01-01       # first time: offline database (resumable)
-python -m kapetl update                         # later: bring it up to date
-python -m kapetl statements --company "koç holding,THYAO" --year "son 3" --period yıllık
-python -m kapetl statements --index "BIST 30" --year 2026 --period "9 aylık"
-python -m kapetl items --sector imalat --year 2021-2025 --item "Toplam Varlıklar,Hasılat"
-python -m kapetl details --company ASELS --class "özel durum" --since 2026-11-01
-python -m kapetl check                          # if a job fails oddly: did KAP change?
+kapetl status                         # what is loaded; start here
+kapetl build --since 2020-01-01       # first time: offline database (resumable)
+kapetl update                         # later: bring it up to date
+kapetl statements --company "koç holding,THYAO" --year "son 3" --period yıllık
+kapetl statements --index "BIST 30" --year 2026 --period "9 aylık"
+kapetl items --sector imalat --year 2021-2025 --item "Toplam Varlıklar,Hasılat"
+kapetl details --company ASELS --class "özel durum" --since 2026-11-01
+kapetl check                          # if a job fails oddly: did KAP change?
 ```
 
 Periods: `3 aylık`, `6 aylık`, `9 aylık`, `yıllık`, `tümü`. Years: `2025`,
@@ -39,23 +41,40 @@ the same command again; it resumes.
 ## 2. Query (offline)
 
 ```bash
-python -m kapetl find "türk hava"               # resolve names to codes
-python -m kapetl company aselsan                # groups, sectors, loaded periods
-python -m kapetl financials ASELS --period yıllık --table bilanço,gelir --format json
-python -m kapetl news "iş bankası" --days 30 --class "özel durum" --format json
-python -m kapetl calendar --days 14
-python -m kapetl search "temettü" --format json # FTS5 over loaded disclosure text
-python -m kapetl sql "SELECT ..." --format json  # read-only; json, jsonl, csv, table
-python -m kapetl schema
+kapetl find "türk hava"               # resolve names to codes
+kapetl company aselsan                # groups, sectors, loaded periods
+kapetl financials ASELS --period yıllık --table bilanço,gelir --format json
+kapetl news "iş bankası" --days 30 --class "özel durum" --format json
+kapetl calendar --days 14
+kapetl search "temettü" --format json # FTS5 over loaded disclosure text
+kapetl sql "SELECT ..." --format json  # read-only; json, jsonl, csv, table
+kapetl schema
+kapetl sources                                 # which KAP call fills each table
+kapetl latest --format json                    # newest disclosures, live
 ```
+
+From Python (code-act), rows come back as lists of dicts:
+
+```python
+import kapetl
+db = kapetl.Database()                         # KAPETL_DB or the default path
+db.financials("ASELS", year="2025", period="yıllık")   # {"heading", "rows"}
+db.query("SELECT ...")                         # read-only SQL
+```
+
+`kapetl serve` exposes the same reads as JSON over HTTP (`/financials?name=`,
+`/sql?q=`, ...) on 127.0.0.1:8765.
 
 Key tables: `v_companies` (stock_code, title, `listing` = traded /
 not_traded / inactive, main_sectors, sub_sectors), `memberships`,
 `company_groups` (scheme indices/sectors/markets, group_name, stock_code),
 `sector_tree` (sector, main_sector), `funds`, `disclosures`,
-`disclosure_bodies`, `attachments`, `statements` + `statement_values`
-(views `v_statement_lines`, `v_latest_statements`; both carry
-`mkk_member_oid` for joins with `v_companies`), `item_values`,
+`disclosure_bodies`, `attachments`, `statements` with the normalized
+`statement_lines` (one row per line: kind, row_order, label, footnote),
+`statement_columns` (column_key, column_label, is_current) and
+`statement_cells` (line_id, column_key, value); the view `statement_values`
+joins them back into one wide row (views `v_statement_lines`,
+`v_latest_statements` carry `mkk_member_oid` for joins with `v_companies`), `item_values`,
 `expected_filings`, `ca_events`. Unnamed KAP fields are in each table's `raw`
 JSON: `json_extract(raw,'$.paidCapital')`.
 
@@ -79,7 +98,7 @@ in the same tables; filter with `v_companies.listing`.
 - **Templates differ.** Banks, insurers, leasing/factoring and funds use other statement layouts (two-level columns such as "Cari Dönem … / TP", other labels, `off_balance_sheet`). Compare like with like: group by `company_groups` sector, or use `item_values` (XBRL ids are stable across companies of a sector template: GENERAL, FINANCE, INSURANCE).
 - **Labels.** Common GENERAL-template labels: 'TOPLAM VARLIKLAR', 'TOPLAM DÖNEN VARLIKLAR', 'TOPLAM KISA VADELİ YÜKÜMLÜLÜKLER', 'TOPLAM YÜKÜMLÜLÜKLER', 'TOPLAM ÖZKAYNAKLAR', 'Hasılat', 'Satışların Maliyeti', 'BRÜT KAR (ZARAR)', 'DÖNEM KARI (ZARARI)'. A label can occur more than once in one statement; take the lowest `row_order` within the right `kind`.
 - **Expected filings** give filing windows, not publication times. **CA calendar** is for current/future months; history is in the CA disclosures themselves.
-- KAP is a disclosure platform: no market prices. Price-based ratios (P/E, P/B) need an outside price source; say so instead of guessing.
+- KAP is a disclosure platform: no market prices. Price-based ratios (P/E, P/B) need an outside price source; say so instead of guessing. Fund prices and fund data come from the sibling project [tefas-cli](https://github.com/develooper1994/tefas-cli); other asset price sources are listed in `NOTES-PRICES.md`.
 
 ## 4. Recipe: one ratio table for an index
 
@@ -118,4 +137,4 @@ excluded companies (other template, missing filing), and cite the source
 disclosure. Separate what the data shows from interpretation. This is
 analysis, not investment advice.
 
-More: `README.md` (ETL), `API.md` and `api-reference.json` (every KAP call, limits).
+More: `README.md` (ETL), `API.md` and `rust/crates/cli/api-reference.json` (every KAP call, limits).
