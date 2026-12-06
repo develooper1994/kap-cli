@@ -19,9 +19,9 @@ Kullanıcı “v1.0.0 olması için ne gerekiyorsa tamamla” dedi. Plan ve duru
 
 Main’de olanlar: v0.2.0 etiketi ve GitHub sürümü; şema sürümü (`SCHEMA_VERSION = 1`, `PRAGMA user_version`); CLI / şema / Python API anlık görüntü testleri; `site-watch`; Aşama 1 bulgularının çoğu (ROADMAP’teki tablo).
 
-Main’de ayrıca: v0.3.0 (PR #22, birleşti; etiketi kullanıcı gönderecek).
+Main’de ayrıca: v0.3.0 (PR #22, birleşti; etiketi kullanıcı gönderecek) ve `--refresh` (PR #23, birleşti): okuma komutlarına `--refresh`, Python’da `refresh=False`; `Pipeline::refresh(Refresh)` `update`’in ilgili parçasını çalıştırır. CHANGELOG’da “Unreleased” altında.
 
-Bu dalda (PR “--refresh”): okuma komutlarına `--refresh` ve Python’da `refresh=False`; `Pipeline::refresh(Refresh)` `update`’in ilgili parçasını çalıştırır. Testler, anlık görüntüler, README, CHANGELOG güncel. Kalan: PR’ın CI’ı yeşilse birleştirmek.
+**Kararlı etiketler beklemede.** Kullanıcının hesabından PR #23’e yazılan koordinasyon notu: TEFAS/KAP ortak veri erişimi tasarımı tefas-cli issue #22’de; ortak sözleşme ve KAP’ın sürüm kapıları karşılanana kadar kararlı etiketleme (v0.4.0, 1.0) beklemede. Kullanıcı açıkça istemedikçe sürüm artırma ya da etiket hazırlığı yapma; v0.3.0 etiketini göndermek için de kullanıcının onayını bekle. `--refresh` bu depoda kalır; ayrı, yalnızca çevrimdışı bir sorgu katmanı onu tekrarlamayacak.
 
 Sonraki aşamalar (ROADMAP): Aşama 2’de kalan, zamana ve kullanıcıya bağlı işler: `site-watch`’ın 4 hafta izlenmesi, kullanıcı onayıyla bir kez sıfırdan `kapetl build` ölçümü, PyPI/crates.io ayarları (kullanıcı). Sonra `1.0.0-rc.1`, iki hafta, `1.0.0`.
 
