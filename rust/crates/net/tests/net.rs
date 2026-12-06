@@ -1,14 +1,14 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use kapetl_net::api::{self, *};
 use kapetl_net::mock::{MockOutcome, MockTransport, RecordingSleeper};
 use kapetl_net::{unwrap_java_bytes, KapClient, Lang, USER_AGENT};
 use serde_json::json;
 
-fn d(y: i32, m: u32, day: u32) -> NaiveDate {
-    NaiveDate::from_ymd_opt(y, m, day).unwrap()
+fn d(y: i16, m: i8, day: i8) -> Date {
+    Date::new(y, m, day).unwrap()
 }
 
 fn setup(outcomes: Vec<MockOutcome>) -> (KapClient, MockTransport, RecordingSleeper) {

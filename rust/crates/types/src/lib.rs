@@ -2,11 +2,14 @@
 
 use serde::Serialize;
 
+mod datetime;
+pub use datetime::kap_datetime;
+
 /// Header facts of one statement file (`kapetl_parse::parse_statement`).
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct StatementMeta {
     pub company_title: Option<String>,
-    /// ISO "YYYY-MM-DD HH:MM:SS" (see `kapetl_parse::kap_datetime`).
+    /// ISO "YYYY-MM-DD HH:MM:SS" (see [`kap_datetime`]).
     pub publish_time: Option<String>,
     pub disclosure_type: Option<String>,
     pub year: Option<i64>,

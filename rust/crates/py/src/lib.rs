@@ -242,11 +242,10 @@ impl Database {
         force: bool,
         verbose: bool,
     ) -> PyResult<Bound<'py, PyAny>> {
-        use chrono::Datelike;
         let today = pipeline::today();
         let since = match since {
             Some(s) => pipeline::parse_date(s).map_err(err)?,
-            None => chrono::NaiveDate::from_ymd_opt(today.year() - 2, 1, 1).unwrap(),
+            None => jiff::civil::date(today.year() - 2, 1, 1),
         };
         let years: Vec<i64> = match years {
             Some(y) => names::years(y, Some(today)).map_err(|e| err(e.into()))?,

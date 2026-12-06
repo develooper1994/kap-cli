@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use kapetl_store::names::{self, NameError};
 use kapetl_store::Store;
 use kapetl_types::{ItemRecord, ParsedStatement, StatementMeta, StatementRow, StatementValue};
@@ -607,7 +607,7 @@ fn periods_years_classes_items() {
     assert_eq!(names::periods("tümü").unwrap(), vec![1, 2, 3, 4]);
     assert_eq!(names::periods("").unwrap(), vec![1, 2, 3, 4]);
     assert_eq!(
-        names::years("son 3", NaiveDate::from_ymd_opt(2026, 12, 5)).unwrap(),
+        names::years("son 3", Date::new(2026, 12, 5).ok()).unwrap(),
         vec![2024, 2025, 2026]
     );
     assert_eq!(
@@ -723,4 +723,13 @@ fn bulk_statement_speed() {
             secs * 1000.0 / 200.0
         );
     }
+}
+
+#[test]
+fn now_is_python_style_utc() {
+    let now = kapetl_store::now();
+    let b = now.as_bytes();
+    assert_eq!(now.len(), 25, "{now}");
+    assert!(now.ends_with("+00:00") && b[10] == b' ' && b[4] == b'-' && b[13] == b':');
+    assert!(now[..4].parse::<i32>().unwrap() >= 2025);
 }

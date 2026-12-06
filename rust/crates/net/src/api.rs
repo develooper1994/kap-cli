@@ -2,13 +2,14 @@
 //!
 //! Every function takes a [`KapClient`] first. JSON endpoints return the decoded JSON as
 //! [`serde_json::Value`] (callers map fields); file endpoints return `(content_type, bytes)`.
-//! Dates are [`chrono::NaiveDate`]: the disclosure list uses `DD.MM.YYYY`, `byCriteria`
+//! Dates are [`jiff::civil::Date`]: the disclosure list uses `DD.MM.YYYY`, `byCriteria`
 //! and expected-filing endpoints use ISO `YYYY-MM-DD`.
 
 use std::collections::VecDeque;
 use std::path::Path;
 
-use chrono::{Duration, NaiveDate};
+use jiff::civil::Date;
+use jiff::ToSpan;
 use serde_json::{json, Map, Value};
 
 use crate::client::{segment, KapClient, KapError};
@@ -53,12 +54,12 @@ pub const MAX_LIST_DAYS: i64 = 91;
 /// `members/byCriteria` and `funds/byCriteria` stop at this many rows.
 pub const BY_CRITERIA_CAP: usize = 2000;
 
-fn dmy(day: NaiveDate) -> String {
-    day.format("%d.%m.%Y").to_string()
+fn dmy(day: Date) -> String {
+    day.strftime("%d.%m.%Y").to_string()
 }
 
-fn iso(day: NaiveDate) -> String {
-    day.format("%Y-%m-%d").to_string()
+fn iso(day: Date) -> String {
+    day.strftime("%Y-%m-%d").to_string()
 }
 
 fn strings(values: &[&str]) -> Value {
@@ -72,13 +73,13 @@ fn strings(values: &[&str]) -> Value {
 
 /// Last day of a reporting period (1..=4 = March, June, September, December).
 /// `None` for an invalid period or year.
-pub fn period_end(year: i32, period: u32) -> Option<NaiveDate> {
+pub fn period_end(year: i32, period: u32) -> Option<Date> {
     if !(1..=4).contains(&period) {
         return None;
     }
-    let month = 3 * period;
-    let following = NaiveDate::from_ymd_opt(year + i32::from(month == 12), month % 12 + 1, 1)?;
-    following.pred_opt()
+    let year = i16::try_from(year).ok()?;
+    let month = 3 * period as i8;
+    Some(Date::new(year, month, 1).ok()?.last_of_month())
 }
 
 fn truthy(v: &Value) -> bool {
@@ -223,11 +224,11 @@ impl Default for DisclosureFilter<'_> {
 /// apart (inclusive); a longer range is rejected without a request.
 pub fn disclosure_list(
     client: &KapClient,
-    start: NaiveDate,
-    end: NaiveDate,
+    start: Date,
+    end: Date,
     filter: &DisclosureFilter<'_>,
 ) -> Result<Value, KapError> {
-    if (end - start).num_days() + 1 > MAX_LIST_DAYS {
+    if i64::from((end - start).get_days()) + 1 > MAX_LIST_DAYS {
         return Err(KapError::new(format!(
             "disclosure_list accepts at most {MAX_LIST_DAYS} days."
         )));
@@ -257,8 +258,8 @@ pub fn disclosure_list(
 /// The iterator yields `Err` once and then stops.
 pub fn disclosure_list_range<'a>(
     client: &'a KapClient,
-    start: NaiveDate,
-    end: NaiveDate,
+    start: Date,
+    end: Date,
     filter: &'a DisclosureFilter<'a>,
 ) -> impl Iterator<Item = Result<Value, KapError>> + 'a {
     let mut cursor = Some(start);
@@ -272,8 +273,8 @@ pub fn disclosure_list_range<'a>(
             return None;
         }
         let from = cursor.filter(|c| *c <= end)?;
-        let stop = end.min(from + Duration::days(MAX_LIST_DAYS - 1));
-        cursor = stop.succ_opt();
+        let stop = end.min(from + (MAX_LIST_DAYS - 1).days());
+        cursor = stop.tomorrow().ok();
         match disclosure_list(client, from, stop, filter) {
             Ok(Value::Array(rows)) => buffer.extend(rows),
             Ok(_) => {}
@@ -316,8 +317,8 @@ impl Default for CompanyCriteria<'_> {
 /// `api/disclosure/members/byCriteria` (capped at [`BY_CRITERIA_CAP`] rows).
 pub fn disclosures_by_criteria(
     client: &KapClient,
-    start: NaiveDate,
-    end: NaiveDate,
+    start: Date,
+    end: Date,
     c: &CompanyCriteria<'_>,
 ) -> Result<Value, KapError> {
     let mut body = json!({
@@ -361,8 +362,8 @@ impl Default for FundCriteria<'_> {
 /// `api/disclosure/funds/byCriteria` (capped at [`BY_CRITERIA_CAP`] rows).
 pub fn fund_disclosures_by_criteria(
     client: &KapClient,
-    start: NaiveDate,
-    end: NaiveDate,
+    start: Date,
+    end: Date,
     c: &FundCriteria<'_>,
 ) -> Result<Value, KapError> {
     let body = json!({
@@ -544,8 +545,8 @@ impl Default for ExpectedCompany<'_> {
 /// `api/expected-disclosure-inquiry/company`.
 pub fn expected_company(
     client: &KapClient,
-    start: NaiveDate,
-    end: NaiveDate,
+    start: Date,
+    end: Date,
     c: &ExpectedCompany<'_>,
 ) -> Result<Value, KapError> {
     let body = json!({
@@ -581,8 +582,8 @@ impl Default for ExpectedFund<'_> {
 /// `api/expected-disclosure-inquiry/fund`.
 pub fn expected_fund(
     client: &KapClient,
-    start: NaiveDate,
-    end: NaiveDate,
+    start: Date,
+    end: Date,
     c: &ExpectedFund<'_>,
 ) -> Result<Value, KapError> {
     let body = json!({

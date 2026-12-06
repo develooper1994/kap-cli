@@ -6,7 +6,7 @@ use kapetl_types::{GroupMember, ItemRecord};
 use quick_xml::events::Event;
 use quick_xml::Reader;
 use std::collections::HashMap;
-use std::io::{Cursor, Read};
+use std::io::Cursor;
 
 fn xml_err(e: impl std::fmt::Display) -> ParseError {
     ParseError::Xml(e.to_string())
@@ -30,10 +30,9 @@ fn read_part(
     name: &str,
 ) -> Result<Option<Vec<u8>>, ParseError> {
     match zip.by_name(name) {
-        Ok(mut f) => {
-            let mut buf = Vec::with_capacity(f.size() as usize);
-            f.read_to_end(&mut buf)?;
-            Ok(Some(buf))
+        Ok(f) => {
+            let size = f.size();
+            Ok(Some(crate::read_member(f, size, crate::MAX_MEMBER)?))
         }
         Err(zip::result::ZipError::FileNotFound) => Ok(None),
         Err(e) => Err(e.into()),
@@ -50,35 +49,50 @@ fn shared_strings(data: &[u8]) -> Result<Vec<String>, ParseError> {
     loop {
         match reader.read_event_into(&mut buf).map_err(xml_err)? {
             Event::Start(e) => match e.local_name().as_ref() {
-                b"si" => {
+                "si" => {
                     in_si = true;
                     cur.clear();
                 }
-                b"t" if in_si => in_t = true,
+                "t" if in_si => in_t = true,
                 _ => {}
             },
             Event::Empty(e) => {
-                if e.local_name().as_ref() == b"si" {
+                if e.local_name().as_ref() == "si" {
                     out.push(String::new());
                 }
             }
             Event::End(e) => match e.local_name().as_ref() {
-                b"si" => {
+                "si" => {
                     in_si = false;
                     in_t = false;
                     out.push(std::mem::take(&mut cur));
                 }
-                b"t" => in_t = false,
+                "t" => in_t = false,
                 _ => {}
             },
-            Event::Text(t) if in_t => cur.push_str(&t.unescape().map_err(xml_err)?),
-            Event::CData(t) if in_t => cur.push_str(&String::from_utf8_lossy(&t)),
+            Event::Text(t) if in_t => cur.push_str(&t.xml10_content()),
+            Event::GeneralRef(r) if in_t => push_ref(&mut cur, &r)?,
+            Event::CData(t) if in_t => cur.push_str(&t),
             Event::Eof => break,
             _ => {}
         }
         buf.clear();
     }
     Ok(out)
+}
+
+/// Append the text of a character (`&#38;`) or predefined (`&amp;`) entity reference. The
+/// reader reports these apart from the surrounding text; any other entity is an error (a DTD,
+/// which could define one, is rejected up front).
+fn push_ref(out: &mut String, r: &quick_xml::events::BytesRef<'_>) -> Result<(), ParseError> {
+    if let Some(c) = r.resolve_char_ref().map_err(xml_err)? {
+        out.push(c);
+    } else if let Some(s) = quick_xml::escape::resolve_predefined_entity(r) {
+        out.push_str(s);
+    } else {
+        return Err(xml_err(format!("unknown entity &{};", &**r)));
+    }
+    Ok(())
 }
 
 fn column_index(cell_ref: &str) -> Option<usize> {
@@ -126,15 +140,11 @@ pub fn read_xlsx_rows(content: &[u8]) -> Result<Vec<Vec<String>>, ParseError> {
                 st.end(e.local_name().as_ref())?;
             }
             Event::End(e) => st.end(e.local_name().as_ref())?,
-            Event::Text(t) => {
-                if let Some(c) = st.cell.as_mut() {
-                    if st.in_v {
-                        c.v.get_or_insert_with(String::new)
-                            .push_str(&t.unescape().map_err(xml_err)?);
-                    } else if st.in_t {
-                        c.inline.push_str(&t.unescape().map_err(xml_err)?);
-                    }
-                }
+            Event::Text(t) => st.text(&t.xml10_content()),
+            Event::GeneralRef(r) => {
+                let mut s = String::new();
+                push_ref(&mut s, &r)?;
+                st.text(&s);
             }
             Event::Eof => break,
             _ => {}
@@ -157,20 +167,42 @@ struct SheetState<'a> {
 }
 
 impl SheetState<'_> {
+    fn text(&mut self, text: &str) {
+        if let Some(c) = self.cell.as_mut() {
+            if self.in_v {
+                c.v.get_or_insert_with(String::new).push_str(text);
+            } else if self.in_t {
+                c.inline.push_str(text);
+            }
+        }
+    }
+
     fn start(&mut self, e: &quick_xml::events::BytesStart) -> Result<(), ParseError> {
         match e.local_name().as_ref() {
-            b"row" => {
+            "row" => {
                 self.in_row = true;
                 self.cells.clear();
                 self.last_col = 0;
             }
-            b"c" if self.in_row => {
+            "c" if self.in_row => {
                 let mut r = None;
                 let mut kind = None;
                 for a in e.attributes().flatten() {
                     match a.key.local_name().as_ref() {
-                        b"r" => r = Some(a.unescape_value().map_err(xml_err)?.into_owned()),
-                        b"t" => kind = Some(a.unescape_value().map_err(xml_err)?.into_owned()),
+                        "r" => {
+                            r = Some(
+                                a.normalized_value(quick_xml::XmlVersion::Implicit1_0)
+                                    .map_err(xml_err)?
+                                    .into_owned(),
+                            )
+                        }
+                        "t" => {
+                            kind = Some(
+                                a.normalized_value(quick_xml::XmlVersion::Implicit1_0)
+                                    .map_err(xml_err)?
+                                    .into_owned(),
+                            )
+                        }
                         _ => {}
                     }
                 }
@@ -186,21 +218,21 @@ impl SheetState<'_> {
                     inline: String::new(),
                 });
             }
-            b"v" => {
+            "v" => {
                 if let Some(c) = self.cell.as_mut() {
                     self.in_v = true;
                     c.v.get_or_insert_with(String::new);
                 }
             }
-            b"t" if self.cell.is_some() => self.in_t = true,
+            "t" if self.cell.is_some() => self.in_t = true,
             _ => {}
         }
         Ok(())
     }
 
-    fn end(&mut self, name: &[u8]) -> Result<(), ParseError> {
+    fn end(&mut self, name: &str) -> Result<(), ParseError> {
         match name {
-            b"c" => {
+            "c" => {
                 if let Some(cell) = self.cell.take() {
                     let text = match (cell.kind.as_deref(), cell.v) {
                         (Some("s"), Some(v)) => {
@@ -225,9 +257,9 @@ impl SheetState<'_> {
                 self.in_v = false;
                 self.in_t = false;
             }
-            b"v" => self.in_v = false,
-            b"t" => self.in_t = false,
-            b"row" => {
+            "v" => self.in_v = false,
+            "t" => self.in_t = false,
+            "row" => {
                 if self.cells.iter().any(Option::is_some) {
                     self.rows.push(
                         self.cells

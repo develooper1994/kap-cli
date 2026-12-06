@@ -132,42 +132,67 @@ pub struct UreqTransport {
 }
 
 impl UreqTransport {
-    /// `timeout` applies to connect, read and write separately (suits large streamed downloads).
+    /// `timeout` applies to connect and to each read and write separately (suits large
+    /// streamed downloads).
     pub fn new(timeout: Duration) -> Self {
-        let agent = ureq::AgentBuilder::new()
-            .timeout_connect(timeout)
-            .timeout_read(timeout)
-            .timeout_write(timeout)
-            .build(); // cookie jar is on through the "cookies" feature
+        // rustls with the ring provider (as with ureq 2), not ureq 3's default aws-lc-rs,
+        // which builds C code (aws-lc-sys) on every wheel and release target. rustls marks
+        // the ring provider deprecated only because it lacks post-quantum key exchange.
+        #[allow(deprecated)]
+        let provider = rustls::crypto::ring::default_provider();
+        let tls = ureq::tls::TlsConfig::builder()
+            .provider(ureq::tls::TlsProvider::Rustls)
+            .unversioned_rustls_crypto_provider(Arc::new(provider))
+            .build();
+        let agent = ureq::Agent::config_builder()
+            .tls_config(tls)
+            .timeout_connect(Some(timeout))
+            .timeout_per_read(Some(timeout))
+            .timeout_per_write(Some(timeout))
+            // statuses >= 400 are responses for KapClient's retry logic, not errors
+            .http_status_as_error(false)
+            .build()
+            .new_agent(); // cookie jar is on through the "cookies" feature
         Self { agent }
     }
 }
 
 impl Transport for UreqTransport {
     fn send(&self, req: &HttpRequest) -> Result<HttpResponse, TransportError> {
-        let method = if req.body.is_some() { "POST" } else { "GET" };
-        let mut r = self
-            .agent
-            .request(method, &req.url)
-            .set("Accept", &req.accept)
-            .set("Accept-Language", &req.accept_language)
-            .set("User-Agent", &req.user_agent);
         let result = match &req.body {
-            Some(body) => {
-                r = r.set("Content-Type", "application/json");
-                r.send_bytes(body)
-            }
-            None => r.call(),
+            Some(body) => self
+                .agent
+                .post(&req.url)
+                .header("Accept", &req.accept)
+                .header("Accept-Language", &req.accept_language)
+                .header("User-Agent", &req.user_agent)
+                .header("Content-Type", "application/json")
+                .send(&body[..]),
+            None => self
+                .agent
+                .get(&req.url)
+                .header("Accept", &req.accept)
+                .header("Accept-Language", &req.accept_language)
+                .header("User-Agent", &req.user_agent)
+                .call(),
         };
-        let resp = match result {
-            Ok(resp) | Err(ureq::Error::Status(_, resp)) => resp,
-            Err(ureq::Error::Transport(t)) => return Err(TransportError(t.to_string())),
-        };
+        let resp = result.map_err(|e| TransportError(e.to_string()))?;
+        let retry_after = resp
+            .headers()
+            .get("Retry-After")
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_owned);
+        let status = resp.status().as_u16();
+        let body = resp.into_body();
         Ok(HttpResponse {
-            status: resp.status(),
-            content_type: resp.content_type().to_ascii_lowercase(),
-            retry_after: resp.header("Retry-After").map(str::to_owned),
-            body: Box::new(resp.into_reader()),
+            status,
+            // ureq 2 reported a missing Content-Type as text/plain
+            content_type: body
+                .mime_type()
+                .unwrap_or("text/plain")
+                .to_ascii_lowercase(),
+            retry_after,
+            body: Box::new(body.into_reader()),
         })
     }
 }

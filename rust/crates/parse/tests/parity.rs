@@ -415,7 +415,7 @@ fn xlsx_keeps_empty_cells_and_inline_strings() {
     let sheet = "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>\
         <row r=\"1\"><c r=\"B1\" t=\"inlineStr\"><is><t>x &amp; y</t></is></c><c r=\"C1\"><v>2.5</v></c></row>\
         <row r=\"2\"/><row r=\"3\"><c r=\"A3\"/><c r=\"C3\" t=\"s\"><v>0</v></c></row></sheetData></worksheet>";
-    let shared = "<sst xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><si><r><t>a</t></r><r><t>b</t></r></si></sst>";
+    let shared = "<sst xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><si><r><t>a&#252;&#x131;</t></r><r><t>&lt;b&gt;</t></r></si></sst>";
     let book = make_zip(&[
         ("xl/sharedStrings.xml", shared.as_bytes()),
         ("xl/worksheets/sheet1.xml", sheet.as_bytes()),
@@ -424,9 +424,16 @@ fn xlsx_keeps_empty_cells_and_inline_strings() {
         read_xlsx_rows(&book).unwrap(),
         vec![
             vec!["".to_string(), "x & y".into(), "2.5".into()],
-            vec!["".to_string(), "".into(), "ab".into()],
+            vec!["".to_string(), "".into(), "a\u{fc}\u{131}<b>".into()],
         ]
     );
+}
+
+#[test]
+fn xlsx_with_undefined_entity_is_an_error() {
+    let sheet = "<worksheet><sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>&nbsp;</t></is></c></row></sheetData></worksheet>";
+    let book = make_zip(&[("xl/worksheets/sheet1.xml", sheet.as_bytes())]);
+    assert!(matches!(read_xlsx_rows(&book), Err(ParseError::Xml(_))));
 }
 
 #[test]

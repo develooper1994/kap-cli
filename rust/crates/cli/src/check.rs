@@ -8,7 +8,8 @@
 use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
-use chrono::{Datelike, Duration, NaiveDate};
+use jiff::civil::Date;
+use jiff::ToSpan;
 use regex::Regex;
 use serde_json::{json, Value};
 
@@ -58,16 +59,17 @@ struct State {
     index: Option<i64>,
 }
 
-fn latest_period(today: NaiveDate) -> (i32, u32) {
-    if today.month() > 3 {
-        (today.year(), (today.month() - 1) / 3)
+fn latest_period(today: Date) -> (i32, u32) {
+    let (year, month) = (i32::from(today.year()), today.month() as u32);
+    if month > 3 {
+        (year, (month - 1) / 3)
     } else {
-        (today.year() - 1, 4)
+        (year - 1, 4)
     }
 }
 
 /// Run every check; rows of `{check, status, detail}`. Status: ok, changed, error, blocked.
-pub fn contract_checks(client: &KapClient, today: NaiveDate) -> Vec<Value> {
+pub fn contract_checks(client: &KapClient, today: Date) -> Vec<Value> {
     let mut state = State::default();
     let names = [
         "company list",
@@ -112,7 +114,7 @@ pub fn contract_checks(client: &KapClient, today: NaiveDate) -> Vec<Value> {
             "disclosure list" => (|| {
                 let rows = api::disclosure_list(
                     client,
-                    today - Duration::days(3),
+                    today - 3.days(),
                     today,
                     &DisclosureFilter::default(),
                 )?;
@@ -220,7 +222,7 @@ pub fn contract_checks(client: &KapClient, today: NaiveDate) -> Vec<Value> {
             })(),
             "statement parser" => (|| {
                 let member = state.member.clone().unwrap_or_default();
-                for year in [today.year() - 1, today.year() - 2] {
+                for year in [i32::from(today.year()) - 1, i32::from(today.year()) - 2] {
                     let file = tempfile::Builder::new()
                         .suffix(".zip")
                         .tempfile()
@@ -261,7 +263,7 @@ pub fn contract_checks(client: &KapClient, today: NaiveDate) -> Vec<Value> {
                 let rows = api::expected_fund(
                     client,
                     today,
-                    today + Duration::days(7),
+                    today + 7.days(),
                     &ExpectedFund {
                         fund_types: &["YF"],
                         ..Default::default()
@@ -275,7 +277,7 @@ pub fn contract_checks(client: &KapClient, today: NaiveDate) -> Vec<Value> {
                 Ok("ok".into())
             })(),
             _ => (|| {
-                let rows = api::ca_calendar(client, today.year(), today.month())?;
+                let rows = api::ca_calendar(client, i32::from(today.year()), today.month() as u32)?;
                 let list = rows.as_array().cloned().unwrap_or_default();
                 if list.first().is_some_and(|r| r.get("date").is_none()) {
                     return changed("ca/allCa rows lack date");
@@ -372,13 +374,7 @@ mod tests {
 
     #[test]
     fn latest_period_rules() {
-        assert_eq!(
-            latest_period(NaiveDate::from_ymd_opt(2026, 2, 1).unwrap()),
-            (2025, 4)
-        );
-        assert_eq!(
-            latest_period(NaiveDate::from_ymd_opt(2026, 12, 5).unwrap()),
-            (2026, 3)
-        );
+        assert_eq!(latest_period(jiff::civil::date(2026, 2, 1)), (2025, 4));
+        assert_eq!(latest_period(jiff::civil::date(2026, 12, 5)), (2026, 3));
     }
 }

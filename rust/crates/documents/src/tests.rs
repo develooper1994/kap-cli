@@ -668,3 +668,17 @@ fn analysis_serialises_python_keys() {
         ]
     );
 }
+
+#[test]
+fn office_text_resolves_entity_references() {
+    let sheet = br#"<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="inlineStr"><is><t>K&amp;Z</t></is></c></row></sheetData></worksheet>"#;
+    let shared = b"<sst><si><t>A&#x15F;&lt;1&gt;</t></si></sst>";
+    let book = make_zip(&[
+        ("xl/sharedStrings.xml", shared),
+        ("xl/worksheets/sheet1.xml", sheet),
+    ]);
+    assert_eq!(office::xlsx_text(&book).unwrap(), "A\u{15f}<1> K&Z");
+    let body = b"<w:document xmlns:w=\"w\"><w:body><w:p><w:r><w:t>Kar &amp; Zarar&#33;</w:t></w:r></w:p></w:body></w:document>";
+    let doc = make_zip(&[("word/document.xml", body)]);
+    assert_eq!(office::ooxml_text(&doc, "word/").unwrap(), "Kar & Zarar!");
+}

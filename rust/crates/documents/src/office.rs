@@ -30,15 +30,32 @@ fn member(book: &mut Zip<'_>, name: &str) -> Result<Vec<u8>, String> {
     Ok(data)
 }
 
-fn local(name: &[u8]) -> &[u8] {
-    name.rsplit(|b| *b == b':').next().unwrap_or(name)
+fn local(name: &str) -> &str {
+    name.rsplit(':').next().unwrap_or(name)
 }
 
-fn attr_value(e: &quick_xml::events::BytesStart<'_>, key: &[u8]) -> Option<String> {
+fn attr_value(e: &quick_xml::events::BytesStart<'_>, key: &str) -> Option<String> {
     e.attributes()
         .flatten()
-        .find(|a| local(a.key.as_ref()) == key && !a.key.as_ref().starts_with(b"xmlns"))
-        .and_then(|a| a.unescape_value().ok().map(|v| v.into_owned()))
+        .find(|a| local(a.key.as_ref()) == key && !a.key.as_ref().starts_with("xmlns"))
+        .and_then(|a| {
+            a.normalized_value(quick_xml::XmlVersion::Implicit1_0)
+                .ok()
+                .map(|v| v.into_owned())
+        })
+}
+
+/// Text of a character (`&#38;`) or predefined (`&amp;`) entity reference, which the reader
+/// reports apart from the surrounding text. Any other entity is an error: a DTD, which could
+/// define one, is rejected in [`member`].
+fn ref_text(r: &quick_xml::events::BytesRef<'_>) -> Result<String, String> {
+    if let Some(c) = r.resolve_char_ref().map_err(xml_err)? {
+        Ok(c.to_string())
+    } else if let Some(s) = quick_xml::escape::resolve_predefined_entity(r) {
+        Ok(s.to_owned())
+    } else {
+        Err(format!("XML parse error: unknown entity &{};", &**r))
+    }
 }
 
 fn xml_err(e: quick_xml::Error) -> String {
@@ -48,40 +65,47 @@ fn xml_err(e: quick_xml::Error) -> String {
 fn shared_strings(data: &[u8]) -> Result<Vec<String>, String> {
     let mut reader = Reader::from_reader(data);
     let mut buf = Vec::new();
-    let mut stack: Vec<Vec<u8>> = Vec::new();
+    let mut stack: Vec<String> = Vec::new();
     let mut out = Vec::new();
     let mut current: Option<String> = None;
     loop {
         match reader.read_event_into(&mut buf).map_err(xml_err)? {
             Event::Start(e) => {
-                let name = local(e.name().as_ref()).to_vec();
-                if name == b"si" && stack.len() == 1 {
+                let name = local(e.name().as_ref()).to_owned();
+                if name == "si" && stack.len() == 1 {
                     current = Some(String::new());
                 }
                 stack.push(name);
             }
             Event::Empty(e) => {
-                if local(e.name().as_ref()) == b"si" && stack.len() == 1 {
+                if local(e.name().as_ref()) == "si" && stack.len() == 1 {
                     out.push(String::new());
                 }
             }
             Event::Text(t) => {
                 if let (Some(cur), Some(last)) = (current.as_mut(), stack.last()) {
-                    if last == b"t" {
-                        cur.push_str(&t.unescape().map_err(xml_err)?);
+                    if last == "t" {
+                        cur.push_str(&t.xml10_content());
+                    }
+                }
+            }
+            Event::GeneralRef(r) => {
+                if let (Some(cur), Some(last)) = (current.as_mut(), stack.last()) {
+                    if last == "t" {
+                        cur.push_str(&ref_text(&r)?);
                     }
                 }
             }
             Event::CData(t) => {
                 if let (Some(cur), Some(last)) = (current.as_mut(), stack.last()) {
-                    if last == b"t" {
-                        cur.push_str(&String::from_utf8_lossy(&t));
+                    if last == "t" {
+                        cur.push_str(&t);
                     }
                 }
             }
             Event::End(_) => {
                 if let Some(name) = stack.pop() {
-                    if name == b"si" && stack.len() == 1 {
+                    if name == "si" && stack.len() == 1 {
                         out.push(current.take().unwrap_or_default());
                     }
                 }
@@ -103,7 +127,7 @@ fn sheet_lines(data: &[u8], shared: &[String], lines: &mut Vec<String>) -> Resul
     let mut cells: Vec<String> = Vec::new();
     // (depth of the cell element, type attribute, accumulated value)
     let mut cell: Option<(usize, Option<String>, String)> = None;
-    let mut inner: Vec<Vec<u8>> = Vec::new();
+    let mut inner: Vec<String> = Vec::new();
 
     fn finish_cell(
         cell: &mut Option<(usize, Option<String>, String)>,
@@ -124,36 +148,41 @@ fn sheet_lines(data: &[u8], shared: &[String], lines: &mut Vec<String>) -> Resul
     }
 
     loop {
-        match reader.read_event_into(&mut buf).map_err(xml_err)? {
+        let event = reader.read_event_into(&mut buf).map_err(xml_err)?;
+        match event {
             Event::Start(e) => {
                 depth += 1;
-                let name = local(e.name().as_ref()).to_vec();
-                if row_depth.is_none() && name == b"row" {
+                let name = local(e.name().as_ref()).to_owned();
+                if row_depth.is_none() && name == "row" {
                     row_depth = Some(depth);
                     cells.clear();
                 } else if row_depth.is_some_and(|d| depth == d + 1) {
-                    cell = Some((depth, attr_value(&e, b"t"), String::new()));
+                    cell = Some((depth, attr_value(&e, "t"), String::new()));
                     inner.clear();
                 } else if cell.is_some() {
                     inner.push(name);
                 }
             }
             Event::Empty(e) => {
-                let name = local(e.name().as_ref()).to_vec();
-                if row_depth.is_none() && name == b"row" {
+                let name = local(e.name().as_ref()).to_owned();
+                if row_depth.is_none() && name == "row" {
                     lines.push(String::new());
                 } else if row_depth.is_some_and(|d| depth == d) {
                     cells.push(String::new());
                 }
             }
-            Event::Text(t) => {
+            Event::Text(_) | Event::GeneralRef(_) => {
                 if let Some((_, _, value)) = cell.as_mut() {
                     let in_value = match inner.last() {
-                        Some(n) => n == b"v" || n == b"t",
+                        Some(n) => n == "v" || n == "t",
                         None => false,
                     };
                     if in_value {
-                        value.push_str(&t.unescape().map_err(xml_err)?);
+                        match &event {
+                            Event::Text(t) => value.push_str(&t.xml10_content()),
+                            Event::GeneralRef(r) => value.push_str(&ref_text(r)?),
+                            _ => {}
+                        }
                     }
                 }
             }
@@ -180,7 +209,11 @@ fn sheet_lines(data: &[u8], shared: &[String], lines: &mut Vec<String>) -> Resul
 
 fn xlsx_own(content: &[u8]) -> Result<String, String> {
     let mut book = open_zip(content)?;
-    let names: Vec<String> = book.file_names().map(str::to_owned).collect();
+    let names: Vec<String> = book
+        .file_names()
+        .filter_map(Result::ok)
+        .map(|n| n.into_owned())
+        .collect();
     let shared = if names.iter().any(|n| n == "xl/sharedStrings.xml") {
         shared_strings(&member(&mut book, "xl/sharedStrings.xml")?)?
     } else {
@@ -237,8 +270,9 @@ pub fn ooxml_text(content: &[u8], prefix: &str) -> Result<String, String> {
     let mut book = open_zip(content)?;
     let mut names: Vec<String> = book
         .file_names()
+        .filter_map(Result::ok)
         .filter(|n| n.starts_with(prefix) && n.ends_with(".xml"))
-        .map(str::to_owned)
+        .map(|n| n.into_owned())
         .collect();
     names.sort();
     let mut out = String::new();
@@ -250,18 +284,19 @@ pub fn ooxml_text(content: &[u8], prefix: &str) -> Result<String, String> {
         loop {
             match reader.read_event_into(&mut buf).map_err(xml_err)? {
                 Event::Start(e) => match local(e.name().as_ref()) {
-                    b"p" => out.push('\n'),
-                    b"t" => in_t = true,
-                    b"tab" | b"br" => out.push(' '),
+                    "p" => out.push('\n'),
+                    "t" => in_t = true,
+                    "tab" | "br" => out.push(' '),
                     _ => in_t = false,
                 },
                 Event::Empty(e) => match local(e.name().as_ref()) {
-                    b"p" => out.push('\n'),
-                    b"tab" | b"br" => out.push(' '),
+                    "p" => out.push('\n'),
+                    "tab" | "br" => out.push(' '),
                     _ => {}
                 },
-                Event::Text(t) if in_t => out.push_str(&t.unescape().map_err(xml_err)?),
-                Event::CData(t) if in_t => out.push_str(&String::from_utf8_lossy(&t)),
+                Event::Text(t) if in_t => out.push_str(&t.xml10_content()),
+                Event::GeneralRef(r) if in_t => out.push_str(&ref_text(&r)?),
+                Event::CData(t) if in_t => out.push_str(&t),
                 Event::End(_) => in_t = false,
                 Event::Eof => break,
                 _ => {}

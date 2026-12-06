@@ -27,12 +27,12 @@ anyhow = { workspace = true }
 serde_json = { workspace = true }
 clap = { workspace = true, features = ["derive", "env"] }
 rayon = { workspace = true }
-chrono = { workspace = true }
+jiff = { workspace = true }
 tempfile = { workspace = true }
 regex = { workspace = true }
 rusqlite = { workspace = true }
 csv = "1"
-dirs = "6"
+dirs = "7"
 tiny_http = "0.12"
 form_urlencoded = "1"
 

@@ -4,7 +4,7 @@ use std::io::Write;
 use std::sync::Arc;
 use std::time::Duration;
 
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use kapetl::pipeline::{DetailFilter, Pipeline};
 use kapetl_net::mock::{MockOutcome, MockTransport, RecordingSleeper};
 use kapetl_net::KapClient;
@@ -24,8 +24,8 @@ fn quiet() -> kapetl::pipeline::Log {
     Box::new(|_| {})
 }
 
-fn day(y: i32, m: u32, d: u32) -> NaiveDate {
-    NaiveDate::from_ymd_opt(y, m, d).unwrap()
+fn day(y: i16, m: i8, d: i8) -> Date {
+    jiff::civil::date(y, m, d)
 }
 
 fn disclosure(index: i64, class: &str) -> serde_json::Value {
@@ -248,4 +248,13 @@ fn offline_pipeline_refuses_network_jobs() {
     let p = Pipeline::new(&store, None, quiet());
     let error = p.reference().unwrap_err();
     assert!(error.to_string().contains("offline"));
+}
+
+#[test]
+fn parse_date_takes_the_iso_date_prefix() {
+    use kapetl::pipeline::parse_date;
+    assert_eq!(parse_date("2026-12-05").unwrap(), day(2026, 12, 5));
+    assert_eq!(parse_date("2026-12-05 10:11:12").unwrap(), day(2026, 12, 5));
+    assert!(parse_date("05.12.2026").is_err());
+    assert!(parse_date("2026-02-30").is_err());
 }
