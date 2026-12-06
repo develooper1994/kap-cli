@@ -271,7 +271,7 @@ impl<'a> Pipeline<'a> {
 
     // Disclosures ---------------------------------------------------------------
 
-    fn stream_filter(name: &str) -> DisclosureFilter<'static> {
+    pub(crate) fn stream_filter(name: &str) -> DisclosureFilter<'static> {
         const COMPANY_TYPES: [&str; 8] = ["IGS", "YK", "PYS", "BDK", "DK", "DCS", "KVH", "DDK"];
         if name == "companies" {
             DisclosureFilter {

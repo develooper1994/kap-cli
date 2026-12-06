@@ -125,3 +125,77 @@ fn capabilities_emit_json_without_opening_a_database() {
         })
     );
 }
+
+#[test]
+fn canonical_write_validation_runs_before_archive_or_network_access() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("untouched").join("kap.sqlite");
+    let run = |args: &[&str]| {
+        std::process::Command::new(env!("CARGO_BIN_EXE_kapetl"))
+            .arg("--db")
+            .arg(&db)
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    for (from, to) in [
+        ("2024-01-31", "2024-01-01"),
+        ("2024-02-30", "2024-03-01"),
+        ("2024-01-01T00:00:00", "2024-01-03"),
+        ("2010-01-01", "2024-01-03"),
+        ("2008-12-31", "2009-01-01"),
+        ("2024-01-01", "9999-12-31"),
+    ] {
+        let result = run(&["backfill", "disclosures", "--from", from, "--to", to]);
+        assert!(!result.status.success(), "{result:?}");
+        assert!(result.stdout.is_empty());
+        assert!(!db.parent().unwrap().exists());
+    }
+    for args in [
+        &["update", "unknown"][..],
+        &["update", "--details", "3", "disclosures"][..],
+        &["backfill", "disclosures", "--from", "2024-01-01"][..],
+    ] {
+        let result = run(args);
+        assert_eq!(result.status.code(), Some(2), "{result:?}");
+        assert!(!db.parent().unwrap().exists());
+    }
+    let legacy = kapetl::cli::command().try_get_matches_from([
+        "kapetl",
+        "update",
+        "--details",
+        "3",
+        "--no-funds",
+    ]);
+    assert!(legacy.is_ok(), "{legacy:?}");
+
+    // Pre-attempt storage failures print no ingest receipt and never contact a source.
+    let args = [
+        "backfill",
+        "disclosures",
+        "--from",
+        "2024-01-01",
+        "--to",
+        "2024-01-01",
+    ];
+    std::fs::create_dir(db.parent().unwrap()).unwrap();
+    {
+        let conn = rusqlite::Connection::open(&db).unwrap();
+        conn.execute("CREATE TABLE unrelated (value TEXT)", [])
+            .unwrap();
+    }
+    let original = std::fs::read(&db).unwrap();
+    let result = run(&args);
+    assert_eq!(result.status.code(), Some(1), "{result:?}");
+    assert!(result.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("could not open the KAP archive"));
+    assert_eq!(std::fs::read(&db).unwrap(), original);
+
+    std::fs::remove_file(&db).unwrap();
+    std::fs::remove_dir(db.parent().unwrap()).unwrap();
+    std::fs::write(db.parent().unwrap(), b"parent is not a directory").unwrap();
+    let result = run(&["update", "disclosures"]);
+    assert_eq!(result.status.code(), Some(1), "{result:?}");
+    assert!(result.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("could not open the KAP archive"));
+}

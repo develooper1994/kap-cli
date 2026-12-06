@@ -47,6 +47,32 @@ Missing or incompatible archives return the same typed errors as dataset queries
 
 See the [shared CLI contract](https://github.com/develooper1994/tefas-cli/issues/22).
 
+## Explicitly update company disclosures
+
+Unlike the read examples above, these two commands contact KAP and write to the
+local archive. They fetch company disclosure headers only; they don't fetch
+funds, filing bodies, financial statements or company reference metadata.
+
+```bash
+kapetl --db kap.sqlite update disclosures
+kapetl --db kap.sqlite backfill disclosures --from 2026-11-01 --to 2026-11-30
+```
+
+`update disclosures` requests the latest 30 Turkish calendar days (including
+today). Backfill takes inclusive ISO dates from 2009-01-01 through today and at
+most 3,660 days. If the archive has no company identity data, run
+`kapetl --db kap.sqlite reference` separately before querying by symbol.
+The original `update` without a dataset still runs the legacy full update.
+
+Once ingestion is attempted, both commands return a JSON receipt with the
+effective date range. An `updated` receipt means every requested window was
+processed, not that any records changed or the upstream history is complete.
+Invalid arguments or an archive that cannot be opened fail before ingestion
+and do not emit a receipt. Counts are `null` because uniqueness of changed rows and verified
+day coverage are not tracked. On `partial` or `failed`, the exit code is 1;
+successful windows remain in SQLite. Fix the reported problem and repeat the
+range; rows are upserted by disclosure ID.
+
 ## Make a disposable database
 
 Run these commands in Bash (Git Bash on Windows also works) with `kapetl`, Python

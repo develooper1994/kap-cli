@@ -15,7 +15,7 @@ use serde_json::{json, Value};
 use crate::output::{write_rows, Format, Row};
 use crate::pipeline::{self, parse_date, AttachmentFilter, DetailFilter, Pipeline};
 use crate::read::{self, list, member_oids, Selection};
-use crate::{check, fetch, query, serve};
+use crate::{check, fetch, query, serve, sync};
 use kapetl_net::{api, KapClient, Lang};
 use kapetl_store::{names, Store};
 
@@ -128,7 +128,7 @@ enum Command {
         keep: Option<PathBuf>,
     },
     /// Bring the database up to date (daily run)
-    #[command(alias = "run")]
+    #[command(alias = "run", args_conflicts_with_subcommands = true)]
     Update {
         #[arg(long, default_value_t = 500)]
         details: usize,
@@ -137,6 +137,13 @@ enum Command {
         statements: usize,
         #[arg(long)]
         no_funds: bool,
+        #[command(subcommand)]
+        dataset: Option<sync::UpdateDataset>,
+    },
+    /// Backfill an explicit range in a local dataset
+    Backfill {
+        #[command(subcommand)]
+        dataset: sync::BackfillDataset,
     },
     /// Create an empty database
     Init,
@@ -525,7 +532,34 @@ fn run(cli: Cli) -> Result<u8> {
         print_json(&crate::CAPABILITIES.to_json())?;
         return Ok(0);
     }
+    // Validate canonical write selectors before opening or creating an archive or client.
+    let write = match &cli.command {
+        Command::Update {
+            dataset: Some(sync::UpdateDataset::Disclosures),
+            ..
+        } => Some(sync::Request::update()?),
+        Command::Backfill {
+            dataset: sync::BackfillDataset::Disclosures { from, to },
+        } => Some(sync::Request::backfill(from, to)?),
+        _ => None,
+    };
     let db = cli.db.clone().unwrap_or_else(crate::default_db_path);
+    if let Some(request) = write {
+        let result = request.run(&db, || {
+            KapClient::builder()
+                .lang(cli.lang.parse().unwrap_or(Lang::Tr))
+                .min_interval(Duration::from_secs_f64(cli.interval.max(0.0)))
+                .build()
+        })?;
+        if let Some(error) = &result.error {
+            eprintln!("error: {error:#}");
+            if let Some(hint) = pipeline::hint(error) {
+                eprintln!("{hint}");
+            }
+        }
+        print_json(&result.receipt())?;
+        return Ok(u8::from(result.error.is_some()));
+    }
     if matches!(cli.command, Command::Status { local: true, .. }) {
         print_json(&query::status(&db)?)?;
         return Ok(0);
@@ -621,6 +655,7 @@ fn dispatch(command: Command, db: &Path, store: &Store, p: &Pipeline) -> Result<
             details,
             statements,
             no_funds,
+            dataset: None,
         } => {
             println!("{}", p.update(details, statements, !no_funds)?);
         }
@@ -913,6 +948,10 @@ fn dispatch(command: Command, db: &Path, store: &Store, p: &Pipeline) -> Result<
             ..
         } => print_rows(&read::search(store, &text, n)?, out.format)?,
         Command::Capabilities { .. }
+        | Command::Update {
+            dataset: Some(_), ..
+        }
+        | Command::Backfill { .. }
         | Command::Query { .. }
         | Command::Sql { .. }
         | Command::Status { local: true, .. } => {
