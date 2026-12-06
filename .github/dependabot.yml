@@ -11,6 +11,10 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    ignore:
+      # ci.yml pins dtolnay/rust-toolchain@<MSRV> on purpose; it changes by hand together
+      # with rust-version in rust/Cargo.toml. (@stable and @nightly are not bumped anyway.)
+      - dependency-name: dtolnay/rust-toolchain
   - package-ecosystem: pip
     directory: /rust/crates/py
     schedule:
