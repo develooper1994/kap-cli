@@ -69,6 +69,13 @@ def test_api_matches_snapshot():
         SNAPSHOT.write_text(actual, encoding="utf-8")
         return
     expected = SNAPSHOT.read_text(encoding="utf-8").replace("\r\n", "\n")
+    # Before Python 3.10, native classes of an abi3 module do not expose their constructor
+    # signature; compare that line only where it can be read (the newer Pythons in CI do).
+    unreadable = {line for line in actual.splitlines() if line.startswith("class ") and line.endswith("(...)")}
+    expected = "\n".join(
+        f"{line.split('(')[0]}(...)" if f"{line.split('(')[0]}(...)" in unreadable else line
+        for line in expected.splitlines()
+    ) + "\n"
     assert actual == expected, (
         "the Python API changed. If this is intended, note it in CHANGELOG.md (removing or "
         "renaming is a breaking change) and run "
