@@ -116,6 +116,73 @@ fn long_ranges_are_split_into_91_day_requests() {
 }
 
 #[test]
+fn interrupted_older_backfill_retries_the_uncovered_window() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("coverage.sqlite");
+    let store = Store::open(&db).unwrap();
+    store
+        .set_state("reference.loaded_on", "2024-10-10")
+        .unwrap();
+    store
+        .set_state("disclosures.companies.from", "2024-10-01")
+        .unwrap();
+    store
+        .set_state("disclosures.companies.until", "2024-10-10")
+        .unwrap();
+
+    let transport = Arc::new(MockTransport::new());
+    let sleeper = RecordingSleeper::new();
+    let c = client(&transport, &sleeper);
+    let mut p = Pipeline::new(&store, Some(&c), quiet());
+    p.today = day(2024, 10, 10);
+    let since = day(2024, 4, 2);
+    let mut newer = disclosure(1, "ODA");
+    newer["disclosureBasic"]["publishDate"] = json!("20.08.2024 10:00:00");
+    let mut older = disclosure(2, "ODA");
+    older["disclosureBasic"]["publishDate"] = json!("20.05.2024 10:00:00");
+
+    transport.push(MockOutcome::json(&json!([newer]).to_string()));
+    transport.push(MockOutcome::network("simulated interrupted source"));
+    assert!(p.build(since, &[], &[], false, 0, false, None).is_err());
+    let assert_window = |index: usize, from: &str, until: &str| {
+        let body = transport.body_json(index);
+        assert_eq!(body["fromDate"], from);
+        assert_eq!(body["toDate"], until);
+    };
+    assert_eq!(
+        state(&store, "disclosures.companies.from").as_deref(),
+        Some("2024-07-02")
+    );
+    assert_window(0, "02.07.2024", "30.09.2024");
+    assert_window(1, "02.04.2024", "01.07.2024");
+    assert_eq!(
+        state(&store, "disclosures.companies.until").as_deref(),
+        Some("2024-10-10")
+    );
+    assert_eq!(store.count("disclosures").unwrap(), 1);
+
+    // A fresh process opening the same database must not trust the failed window.
+    drop(p);
+    drop(store);
+    let store = Store::open(&db).unwrap();
+    let mut p = Pipeline::new(&store, Some(&c), quiet());
+    p.today = day(2024, 10, 10);
+    transport.push(MockOutcome::json(&json!([older]).to_string()));
+    p.build(since, &[], &[], false, 0, false, None).unwrap();
+    assert_window(2, "02.04.2024", "01.07.2024");
+    assert_window(3, "08.10.2024", "10.10.2024");
+    assert_eq!(
+        state(&store, "disclosures.companies.from").as_deref(),
+        Some("2024-04-02")
+    );
+    assert_eq!(
+        state(&store, "disclosures.companies.until").as_deref(),
+        Some("2024-10-10")
+    );
+    assert_eq!(store.count("disclosures").unwrap(), 2);
+}
+
+#[test]
 fn details_mark_missing_disclosures_and_store_bodies() {
     let store = Store::open_in_memory().unwrap();
     store
