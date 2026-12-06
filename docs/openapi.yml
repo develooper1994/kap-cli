@@ -230,9 +230,9 @@ components:
           enum: [local]
         coverage_days:
           type: integer
+          minimum: 0
           nullable: true
-          enum: [null]
-          description: Currently null because verified day coverage is not tracked.
+          description: Currently null because verified day coverage is not tracked. Null does not mean zero.
         last_run:
           type: object
           nullable: true
