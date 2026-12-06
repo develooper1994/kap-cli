@@ -4,6 +4,17 @@ Bu dosya [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) biçimini, 
 
 ## [Unreleased]
 
+### Eklendi
+
+- Veritabanı şema sürümü (`PRAGMA user_version`, şu an 1). Numarasız (0.1/0.2) veritabanları açılışta taşınıp numaralanır; daha yeni bir sürümün veritabanı reddedilir. `Store::schema_version`.
+- Kararlılık sözü (README, “Kararlılık”) ve onu koruyan anlık görüntü testleri: komut satırı, veritabanı şeması, Python API; Python tip saplamasının (`_kapetl.pyi`) modülle uyumu da denetlenir.
+- `site-watch` iş akışı: her gün `kapetl check --bundle`; site değişikliğinde tek bir issue açar, düzelince kapatır.
+- README’de kullanım koşulları bölümü; 1.0 yol haritası (`ROADMAP.md`).
+
+### Düzeltildi
+
+- crates.io’nun zorunlu tuttuğu `description` alanı `kapetl-types`, `-parse`, `-net` ve `-store` crate’lerine eklendi; `scripts/version.sh check` artık eksik açıklamayı yakalar.
+
 ## [0.2.0] - 2026-12-06
 
 İlk etiketli sürüm. 0.1, etiketlenmemiş Python uygulamasıydı.

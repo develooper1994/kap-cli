@@ -36,6 +36,11 @@ check() {
     lv=$(awk -v n="$c" '$0=="name = \""n"\""{getline; gsub(/version = |"/,""); print; exit}' "$lock")
     if [[ $lv != "$v" ]]; then echo "error: Cargo.lock has $c $lv, workspace has $v (run cargo update --workspace)" >&2; bad=1; fi
   done
+  # crates.io refuses a crate without a description; publish = false crates are not uploaded
+  for toml in "$root"/rust/crates/*/Cargo.toml; do
+    grep -q '^publish = false' "$toml" && continue
+    grep -q '^description = ' "$toml" || { echo "error: ${toml#$root/} has no description (crates.io needs one)" >&2; bad=1; }
+  done
   grep -qE "^## \[$(sed 's/[.]/\\./g' <<<"$v")\]" "$changelog" \
     || { echo "error: CHANGELOG.md has no '## [$v]' section" >&2; bad=1; }
   if [[ -n $tag && $tag != "v$v" ]]; then echo "error: tag $tag does not match version $v (expected v$v)" >&2; bad=1; fi

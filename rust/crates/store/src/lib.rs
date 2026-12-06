@@ -4,6 +4,10 @@
 //! savepoint (a transaction when none is open) and use cached prepared statements.
 //! Errors are `anyhow::Error`; the [`names`] module uses [`names::NameError`], which converts
 //! into `anyhow::Error`.
+//!
+//! Part of [kapetl](https://github.com/develooper1994/kap-cli). Its Rust API serves the `kapetl`
+//! command and Python package and may change in any release; the stable interfaces are the
+//! command line, the database schema and the Python API (README, "Kararlılık").
 
 pub mod names;
 mod pyval;
@@ -28,6 +32,14 @@ pub type Row = serde_json::Map<String, Value>;
 pub const SCHEMA: &str = include_str!("../schema.sql");
 /// Optional FTS5 table.
 pub const FTS_SCHEMA: &str = include_str!("../schema_fts.sql");
+
+/// Version of the database schema, kept in `PRAGMA user_version`.
+///
+/// Raise it whenever [`SCHEMA`] changes a table (not only a view), add the step that brings a
+/// database of the previous version up to date to `Store::upgrade`, and refresh the schema
+/// snapshot (`UPDATE_SNAPSHOTS=1 cargo test -p kapetl-store --test schema`).
+/// Version 0 means a database made before the schema was numbered (kapetl 0.1 and 0.2).
+pub const SCHEMA_VERSION: i64 = 1;
 
 /// Corporate action event kinds read by [`Store::upsert_ca`].
 pub const CA_TYPES: [&str; 7] = [
@@ -135,6 +147,13 @@ impl Store {
         conn.pragma_update(None, "temp_store", "MEMORY")?;
         conn.pragma_update(None, "cache_size", -65536)?; // 64 MiB
         conn.pragma_update(None, "mmap_size", 268_435_456i64)?;
+        let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        if version > SCHEMA_VERSION {
+            bail!(
+                "this database has schema version {version}, made by a newer kapetl; \
+                 this kapetl reads up to version {SCHEMA_VERSION}: upgrade kapetl"
+            );
+        }
         let mut store = Store {
             conn,
             has_fts: false,
@@ -155,8 +174,29 @@ impl Store {
         if relink {
             store.link_statements()?;
         }
+        store.upgrade(version)?;
         store.has_fts = store.conn.execute_batch(FTS_SCHEMA).is_ok();
         Ok(store)
+    }
+
+    /// Run the numbered schema steps from `from` up to [`SCHEMA_VERSION`] and record the version.
+    ///
+    /// Databases from before numbering (version 0) are brought up by [`Store::migrate`], which
+    /// looks at the columns that exist; every later change gets a step here, e.g.
+    /// `if from < 2 { self.conn.execute_batch("ALTER TABLE ...")?; }`.
+    fn upgrade(&self, from: i64) -> Result<()> {
+        if from < SCHEMA_VERSION {
+            self.conn
+                .pragma_update(None, "user_version", SCHEMA_VERSION)?;
+        }
+        Ok(())
+    }
+
+    /// Schema version of the open database (`PRAGMA user_version`).
+    pub fn schema_version(&self) -> Result<i64> {
+        Ok(self
+            .conn
+            .query_row("PRAGMA user_version", [], |r| r.get(0))?)
     }
 
     /// Bring databases made by older versions up to the current schema; true when statements

@@ -41,7 +41,6 @@ Her maddenin sonunda **Veri:** notu, işin yalnızca KAP verisiyle yapılıp yap
 
 - **Zamanlanmış güncelleme.** `kapetl daemon --at 19:15`: işlem günlerinde `update` ve `check`, hata olursa çıkış kodu ve isteğe bağlı bildirim (webhook). Windows Görev Zamanlayıcı ve systemd timer örnekleri.
 - **Anlık görüntü dağıtımı.** Günlük veritabanının sıkıştırılmış kopyası (zstd) ve fark dosyaları; herkes KAP’a yük bindirmeden aynı veriyi indirebilsin.
-- **Site değişikliği bekçisi.** Günde bir kez çalışan zamanlanmış iş akışı `kapetl check --bundle` çalıştırır; çıkış kodu 2 olduğunda (bir çağrı bozuldu ya da sitenin betiklerinde bilinmeyen API yolları belirdi) tek bir GitHub issue açar veya mevcut olanı günceller: hangi çağrı, hangi hata, yeni ve kaybolan yollar. Sorun geçince issue kendiliğinden kapanır. CI çevrimdışı kalır; KAP’a giden tek iş budur ve olağan istek aralığıyla, olağan kullanıcı ajanıyla çalışır. **Veri:** yalnızca KAP.
 
 ## Bildirim ve izleme
 
@@ -64,6 +63,6 @@ Her maddenin sonunda **Veri:** notu, işin yalnızca KAP verisiyle yapılıp yap
 ## Denetim ve güvenlik
 
 - Fuzz derlemlerini (corpus) depoda saklamak ve OSS-Fuzz başvurusu.
-- `cargo-semver-checks` ile kütüphane API kırılmalarının sürüm öncesi yakalanması.
+- `cargo-semver-checks`: Rust kütüphaneleri kararlılık sözü dışında olduğundan şimdilik gerekmiyor; komut satırı, şema ve Python API anlık görüntü testleriyle korunuyor. Kütüphaneler bir gün kararlı ilan edilirse eklenir.
 - Sürüm ikilileri için SLSA kaynak kanıtı (`actions/attest-build-provenance`) ve SBOM (`cargo cyclonedx`).
 - `cargo-mutants` ile testlerin gerçekten hata yakaladığının ölçülmesi.

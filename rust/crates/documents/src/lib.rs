@@ -10,6 +10,10 @@
 //! PDF text uses `lopdf` first (proper font encodings), then a tolerant built-in scan of the
 //! content streams. Decompression is capped (20 MiB per stream, 200 MiB per file); when a cap
 //! is hit `lopdf` (which has no cap) is not used.
+//!
+//! Part of [kapetl](https://github.com/develooper1994/kap-cli). Its Rust API serves the `kapetl`
+//! command and Python package and may change in any release; the stable interfaces are the
+//! command line, the database schema and the Python API (README, "Kararlılık").
 
 mod classify;
 mod extract;

@@ -6,6 +6,10 @@
 //! between threads (requests are still paced globally).
 //!
 //! Tests run offline through [`mock::MockTransport`] and [`mock::RecordingSleeper`].
+//!
+//! Part of [kapetl](https://github.com/develooper1994/kap-cli). Its Rust API serves the `kapetl`
+//! command and Python package and may change in any release; the stable interfaces are the
+//! command line, the database schema and the Python API (README, "Kararlılık").
 
 pub mod api;
 mod client;

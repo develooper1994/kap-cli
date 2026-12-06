@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use anyhow::{bail, Result};
-use clap::{Args, Parser, Subcommand};
+use clap::{Args, CommandFactory, Parser, Subcommand};
 use serde_json::{json, Value};
 
 use crate::output::{write_rows, Format, Row};
@@ -415,6 +415,12 @@ fn disclosure_numbers(targets: &[String]) -> Result<Vec<i64>> {
         bail!("give one or more disclosure numbers or KAP links.");
     }
     Ok(out)
+}
+
+/// The command-line definition (commands, options, defaults), e.g. for documentation and for
+/// the test that keeps the command line stable.
+pub fn command() -> clap::Command {
+    Cli::command()
 }
 
 /// Run the command line with `args` (the first item is the program name) and return the

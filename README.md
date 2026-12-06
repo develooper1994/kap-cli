@@ -125,6 +125,8 @@ KAP yalnızca HTTPS ile çalışır (HTTP 302 ile yönlenir; TLS 1.2/1.3). Önü
 
 `check` her gün çalıştırılabilir. Kullanılan her çağrıyı bilinen bir girdiyle dener ve yanıtın alanlarını doğrular; bir denetim başarısızsa çıkış kodu 2’dir. `--bundle` sitenin betiklerindeki API yollarını [api-reference.json](rust/crates/cli/api-reference.json) ile karşılaştırır. Bir denetim `changed` verirse ilgili çağrı ve alan raporda yazar; düzeltme o noktadan yapılır (gerekirse bir yapay zekâ ajanı [skill](.claude/skills/kap-analysis/SKILL.md) ve bu raporla).
 
+Depoda bu denetim [site-watch.yml](.github/workflows/site-watch.yml) ile her gün çalışır. Bir çağrı bozulursa ya da betiklerde bilinmeyen bir API yolu belirirse `site-watch` etiketli tek bir issue açılır (açık olan varsa güncellenir); denetimler yeniden geçince issue kapanır. Yalnızca `blocked` (istek sınırlaması) sonucu site değişikliği sayılmaz. KAP’a istek gönderen tek iş akışı budur; CI çevrimdışıdır.
+
 Zamanlanmış görev örneği (cron):
 
 ```console
@@ -159,7 +161,25 @@ Yeni sürüm:
 2. CHANGELOG’u gözden geçirip “Release v0.3.0” başlıklı bir PR açın; CI `scripts/version.sh check` ile tutarlılığı denetler.
 3. Birleştirdikten sonra `main` üzerinde `git tag -a v0.3.0 -m v0.3.0 && git push origin v0.3.0`.
 
+1.0’a giden aşamalar, her birinin işleri ve çıkış koşulları [ROADMAP.md](ROADMAP.md) dosyasındadır: v0.2.0 ilk yayın, v0.3.0 arayüz gözden geçirmesi (son kırıcı değişiklikler), v0.4.0 sağlamlık ve belgeler, ardından v1.0.0-rc.1 ve v1.0.0. 1.0’dan sonra kırıcı değişiklik 2.0 demektir.
+
 Etiket [release.yml](.github/workflows/release.yml) iş akışını başlatır: etiketin sürümle eşleştiğini denetler, ikilileri, wheel’leri ve sdist’i üretir, notları CHANGELOG’dan alan GitHub sürümünü yayımlar (`-` içeren sürümler ön sürüm olarak işaretlenir). PyPI yayını için PyPI’de bu iş akışına güvenilir yayıncı tanımı, depoda `pypi` ortamı ve `PUBLISH_PYPI=true` değişkeni; crates.io için `crates-io` ortamında `CARGO_REGISTRY_TOKEN` sırrı ve `PUBLISH_CRATES=true` değişkeni gerekir. İş akışı elle (`workflow_dispatch`) çalıştırıldığında her şeyi derler ama yayımlamaz.
+
+## Kararlılık
+
+1.0 ile birlikte aşağıdaki arayüzler (kapsamın son hâli [ROADMAP.md](ROADMAP.md), Aşama 1’de kesinleşir) Anlamsal Sürümleme sözü kapsamına girer: kaldırma, yeniden adlandırma veya anlam değişikliği yalnızca MAJOR sürümde yapılır; ekleme MINOR sürümde gelir. 1.0’a kadar MINOR sürümler de bunları değiştirebilir; her değişiklik [CHANGELOG.md](CHANGELOG.md) dosyasında yazılır.
+
+- **Komut satırı:** komutlar, seçenekler, seçenek değerleri ve varsayılanlar, çıkış kodları (0 başarılı, 1 hata, 2 kullanım hatası ya da başarısız `check`). Yardım metinleri ve tablo biçimindeki çıktının görünümü kapsam dışıdır; betikler `--format json|jsonl|csv` kullanmalıdır.
+- **Veritabanı:** tablolar, sütunlar ve `v_*` görünümleri. Şemanın sürümü `PRAGMA user_version` içinde tutulur; eski veritabanları açılışta yeni şemaya taşınır, daha yeni bir `kapetl`’in oluşturduğu veritabanı ise değiştirilmeden reddedilir. `raw` gibi KAP’ın ham yanıtını saklayan sütunların içeriği KAP’a bağlıdır.
+- **Python API:** `kapetl` modülünün `__all__` içindeki adları, `Database` metotları ve parametreleri ([_kapetl.pyi](rust/crates/py/python/kapetl/_kapetl.pyi)).
+
+Rust kütüphane crate’leri (`kapetl-types`, `-parse`, `-net`, `-store`, `-documents` ve `kapetl` crate’inin kütüphane kısmı) bu araçlara hizmet eder ve her sürümde değişebilir. Üç arayüzün her biri için bir anlık görüntü testi vardır ([CLI](rust/crates/cli/tests/cli_surface.rs), [şema](rust/crates/store/tests/schema.rs), [Python](rust/crates/py/tests/test_api_surface.py)); bir değişiklik bu testleri bilerek güncellemeden CI’dan geçmez.
+
+KAP’ın kendisi resmî bir API sözü vermez: site değiştiğinde ilgili çağrı bir yama sürümüyle düzeltilir (bkz. “Erişim, WAF ve site değişiklikleri”).
+
+## Kullanım koşulları
+
+`kapetl` KAP’ın herkese açık sayfalarının kullandığı istekleri, bir tarayıcının göndereceğinden daha seyrek gönderir; giriş gerektiren ya da ücretli veri servislerine erişmez. KAP içeriğinin kullanımı ve yeniden dağıtımı KAP’ın kullanım koşullarına tabidir; oluşturduğunuz veritabanını ya da bildirim eklerini yeniden yayımlamadan önce bu koşulları kendiniz değerlendirin. Bu proje KAP, MKK veya Borsa İstanbul ile bağlantılı değildir ve verinin doğruluğu için güvence vermez; yatırım kararları için kaynağın kendisine bakın.
 
 ## İnceleme kayıtları
 

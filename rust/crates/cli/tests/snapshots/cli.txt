@@ -1,0 +1,131 @@
+kapetl
+  --db global
+  --interval default=0.5 global
+  --lang [tr|en] default=tr global
+  --quiet flag global
+kapetl attachments
+  --class
+  --dir default=kap_files
+  --ext
+  --limit default=100
+  --since
+kapetl build
+  --details default=0
+  --force flag
+  --keep
+  --no-funds flag
+  --periods default=tümü
+  --since
+  --years
+kapetl ca
+  --month
+  --year
+kapetl calendar
+  --days default=30
+  --format [table|json|jsonl|csv] default=table
+  <name>
+kapetl check
+  --bundle flag
+  --format [table|json|jsonl|csv] default=table
+kapetl company
+  --format [table|json|jsonl|csv] default=json
+  <name> required
+kapetl details
+  --class
+  --company alias=--stock
+  --index
+  --limit default=200
+  --listing
+  --market
+  --sector
+  --since
+kapetl disclosures
+  --days default=30
+  --no-funds flag
+  --since
+  --until
+kapetl documents
+  --force flag
+  --limit default=100
+  --ocr flag
+kapetl expected
+  --no-funds flag
+  --since
+  --until
+kapetl fetch
+  --company alias=--stock
+  --dir default=kap_files
+  --format [table|json|jsonl|csv] default=table
+  --index
+  --listing
+  --market
+  --period default=yıllık
+  --sector
+  --year
+  <targets>
+  <what> [pdf|attachments|statements|market] required
+kapetl financials
+  --all-rows flag
+  --format [table|json|jsonl|csv] default=table
+  --period
+  --table default=bilanço,gelir
+  --year
+  <name> required
+kapetl find
+  --format [table|json|jsonl|csv] default=table
+  --limit default=20
+  <text> required
+kapetl init
+kapetl items
+  --batch default=25
+  --company alias=--stock
+  --index
+  --item
+  --listing
+  --market
+  --period default=yıllık
+  --sector
+  --template [GENERAL|FINANCE|INSURANCE] default=GENERAL
+  --year required
+kapetl latest
+  --format [table|json|jsonl|csv] default=table
+  --limit default=50
+  --no-store flag
+kapetl news
+  --class
+  --days default=7
+  --format [table|json|jsonl|csv] default=table
+  --limit default=50
+  <name>
+kapetl reference
+kapetl schema
+kapetl search
+  --format [table|json|jsonl|csv] default=table
+  --limit default=20
+  <text> required
+kapetl serve
+  --address default=127.0.0.1:8765
+  --live flag
+kapetl sources
+  --format [table|json|jsonl|csv] default=table
+kapetl sql
+  --format [table|json|jsonl|csv] default=json
+  <query> required
+kapetl statements
+  --archive
+  --company alias=--stock
+  --force flag
+  --index
+  --keep
+  --limit default=50
+  --listing
+  --market
+  --new flag
+  --period default=tümü
+  --sector
+  --year
+kapetl status
+kapetl update (alias run)
+  --details default=500
+  --no-funds flag
+  --statements default=50

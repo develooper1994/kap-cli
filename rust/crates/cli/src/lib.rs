@@ -4,6 +4,9 @@
 //! The building blocks are re-exported so one dependency is enough for code that drives
 //! KAP directly: [`net`] (HTTP client and one function per endpoint), [`parse`], [`store`]
 //! (SQLite and name resolution) and [`documents`] (attachment analysis).
+//!
+//! This Rust API may change in any release; the stable interfaces are the command line, the
+//! database schema and the Python API (README, "Kararlılık").
 
 pub mod check;
 pub mod cli;
