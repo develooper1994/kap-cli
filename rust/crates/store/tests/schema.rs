@@ -90,3 +90,38 @@ fn refuses_newer_database() {
         .to_string();
     assert!(err.contains("newer kapetl"), "{err}");
 }
+
+#[test]
+fn database_from_0_2_keeps_its_data() {
+    // kapetl 0.2 created the same tables but left user_version at 0
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("v02.db");
+    {
+        let conn = rusqlite::Connection::open(&path).unwrap();
+        conn.execute_batch(kapetl_store::SCHEMA).unwrap();
+        conn.execute_batch(
+            "INSERT INTO companies(mkk_member_oid, stock_code, title, member_type, state, shares_traded) \
+             VALUES ('m1', 'ASELS', 'ASELSAN', 'IGS', 'A', 1); \
+             INSERT INTO disclosures(disclosure_index, publish_time, mkk_member_oid, stock_code, title) \
+             VALUES (7, '2026-12-04 10:00:00', 'm1', 'ASELS', 'Kâr payı'); \
+             INSERT INTO etl_state(key, value) VALUES ('disclosures.until', '2026-12-04');",
+        )
+        .unwrap();
+        let v: i64 = conn
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(v, 0);
+    }
+    let store = Store::open(&path).unwrap();
+    assert_eq!(store.schema_version().unwrap(), SCHEMA_VERSION);
+    let rows = store
+        .query("SELECT stock_code, listing FROM v_companies", &[])
+        .unwrap();
+    assert_eq!(rows[0]["stock_code"], "ASELS");
+    assert_eq!(rows[0]["listing"], "traded");
+    assert_eq!(store.count("disclosures").unwrap(), 1);
+    assert_eq!(
+        store.get_state("disclosures.until").unwrap().as_deref(),
+        Some("2026-12-04")
+    );
+}

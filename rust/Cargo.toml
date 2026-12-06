@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/types", "crates/parse", "crates/net", "crates/store", "crates/documents", "crates/cli", "crates/py"]
 
 [workspace.package]
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 license = "MIT"
 rust-version = "1.89"
@@ -28,11 +28,11 @@ clap = { version = "4", features = ["derive"] }
 rayon = "1"
 html-escape = "0.3"
 tempfile = "3"
-kapetl-types = { path = "crates/types", version = "0.2.0" }
-kapetl-parse = { path = "crates/parse", version = "0.2.0" }
-kapetl-net = { path = "crates/net", version = "0.2.0" }
-kapetl-store = { path = "crates/store", version = "0.2.0" }
-kapetl-documents = { path = "crates/documents", version = "0.2.0" }
+kapetl-types = { path = "crates/types", version = "0.3.0" }
+kapetl-parse = { path = "crates/parse", version = "0.3.0" }
+kapetl-net = { path = "crates/net", version = "0.3.0" }
+kapetl-store = { path = "crates/store", version = "0.3.0" }
+kapetl-documents = { path = "crates/documents", version = "0.3.0" }
 
 [profile.release]
 lto = "thin"

@@ -1,0 +1,122 @@
+company
+  . object
+  .active bool
+  .auditor null
+  .city null
+  .code string
+  .disclosures_loaded number
+  .indices array
+  .latest_disclosure string
+  .listing string
+  .markets array
+  .name string
+  .paid_capital null
+  .sectors array
+  .statements array
+  .statements[] string
+  .type string
+financials
+  . object
+  .rows array
+  .rows[] object
+  .rows[].Cari Dönem 01.01.2025 - 31.12.2025 null|number
+  .rows[].Cari Dönem 31.12.2025 null|number
+  .rows[].line string
+  .rows[].note null|string
+  .rows[].table string
+  .rows[].Önceki Dönem 01.01.2024 - 31.12.2024 null|number
+  .rows[].Önceki Dönem 31.12.2024 null|number
+  .statement string
+news
+  . array
+  [] object
+  [].code string
+  [].company null
+  [].link string
+  [].summary string
+  [].time string
+  [].title string
+calendar
+  . array
+  [] object
+  [].code null|string
+  [].end null|string
+  [].name string
+  [].start string
+  [].term string
+  [].what string
+find
+  . array
+  [] object
+  [].code string
+  [].detail string
+  [].name string
+  [].type string
+search
+  . array
+  [] object
+  [].code string
+  [].company null
+  [].excerpt string
+  [].link string
+  [].time string
+  [].title string
+status
+  . object
+  .counts object
+  .counts.attachments number
+  .counts.ca_events number
+  .counts.companies number
+  .counts.company_groups number
+  .counts.disclosure_bodies number
+  .counts.disclosures number
+  .counts.documents number
+  .counts.expected_filings number
+  .counts.funds number
+  .counts.item_values number
+  .counts.memberships number
+  .counts.sector_tree number
+  .counts.statement_cells number
+  .counts.statement_items number
+  .counts.statement_lines number
+  .counts.statements number
+  .counts.subjects number
+  .database string
+  .market_archives_loaded array
+  .recent_runs array
+  .recent_runs[] object
+  .recent_runs[].job string
+  .recent_runs[].message null
+  .recent_runs[].requests number
+  .recent_runs[].rows number
+  .recent_runs[].started_at string
+  .recent_runs[].status string
+  .size_mb number
+  .state object
+  .statement_periods array
+  .statement_periods[] object
+  .statement_periods[].companies number
+  .statement_periods[].period number
+  .statement_periods[].year number
+sources
+  . array
+  [] object
+  [].endpoint string
+  [].notes null|string
+  [].page_url null|string
+  [].provider string
+  [].row_link null|string
+  [].table_name string
+serve
+  /v1/capabilities
+  /status
+  /sources
+  /find q,limit
+  /company name
+  /financials name,year,period,table,all_rows
+  /news name,days,class,limit
+  /calendar name,days
+  /search q,limit
+  /sql q
+  /latest limit
+  /

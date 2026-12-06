@@ -4,6 +4,8 @@ Bu dosya [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) biçimini, 
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-06
+
 ### Değişti
 
 - `check --bundle`, sitenin betiklerinde bilinmeyen bir API yolu bulduğunda da 2 ile çıkar (`site-watch` bunu zaten sorun sayıyordu).
@@ -16,6 +18,8 @@ Bu dosya [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) biçimini, 
 - Yerel, makine okunur özellik keşfi: `kapetl capabilities --format json` ve `GET /v1/capabilities`; İngilizce çevrimdışı CodeAct örneği.
 - Sık hatalar için çözüm önerisi (komut satırında ve Python hata mesajlarında): ağ yok, veritabanı başka bir program tarafından kilitli, KAP istekleri sınırlıyor.
 - `--period`/`--periods` yardım metinleri kabul edilen yazımları listeler; README’de dönem yazımları ve kullanımdan kaldırma kuralı.
+- Kararlılık kapsamı kesinleşti: okuma komutlarının JSON çıktısı, yerel HTTP API (`serve`) ve `KAPETL_DB` de sözün içinde; saat biçimi belgelendi. JSON çıktısı ve `serve` uç noktaları için anlık görüntü testi.
+- 0.2 ile oluşturulmuş (numarasız) bir veritabanının verisiyle birlikte taşındığını gösteren test.
 
 ## [0.2.0] - 2026-12-06
 
@@ -44,5 +48,6 @@ Bu dosya [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) biçimini, 
 - ZIP üyesi okumaları 256 MiB ile sınırlandı; bozuk başlıklı XLSX/ZIP dosyaları artık bellek tüketmiyor (fuzzing bulgusu).
 - RustSec güvenlik bildirimleri (bağımlılık güncellemeleriyle).
 
-[Unreleased]: https://github.com/develooper1994/kap-cli/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/develooper1994/kap-cli/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/develooper1994/kap-cli/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/develooper1994/kap-cli/releases/tag/v0.2.0

@@ -934,7 +934,7 @@ dependencies = [
 
 [[package]]
 name = "kapetl"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -958,7 +958,7 @@ dependencies = [
 
 [[package]]
 name = "kapetl-documents"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "calamine",
  "encoding_rs",
@@ -977,7 +977,7 @@ dependencies = [
 
 [[package]]
 name = "kapetl-net"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "jiff",
  "rustls",
@@ -988,7 +988,7 @@ dependencies = [
 
 [[package]]
 name = "kapetl-parse"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "html-escape",
  "kapetl-types",
@@ -1002,7 +1002,7 @@ dependencies = [
 
 [[package]]
 name = "kapetl-py"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "jiff",
@@ -1019,7 +1019,7 @@ dependencies = [
 
 [[package]]
 name = "kapetl-store"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "html-escape",
@@ -1035,7 +1035,7 @@ dependencies = [
 
 [[package]]
 name = "kapetl-types"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "serde",
 ]

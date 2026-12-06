@@ -50,8 +50,10 @@ Amaç: dondurmadan önce, sonradan değiştirmesi pahalı olan her şeye bir kez
 | Kullanımdan kaldırma kuralı | README’ye yazıldı (“Kararlılık”). |
 | Python’da uzun çağrılar GIL’i tutuyor | Düzeltildi: ağ işleri ve `load_archive` GIL’i bırakıyor; imzalar değişmedi. |
 | Hata türleri (`KapError`, `BlockedError`) | Olduğu gibi kalıyor; mesajlar artık çözüm önerisi içeriyor. |
-| Şema adları, indeksler, `v_*` görünümleri | Açık. |
-| JSON çıktıları ve `serve` için anlık görüntü testleri | Kapsam kararlarını bekliyor. |
+| Şema adları, indeksler, `v_*` görünümleri | Olduğu gibi kalıyor: `stock_code` şirket tablolarında, `code` hem şirket hem fon kodu taşıyan tablolarda (`funds`, `expected_filings`); `expected_filings.year` metin, çünkü fon kurallarında yıl yok; sorgulanan her sütunun indeksi var. Saat biçimi README’ye yazıldı. |
+| Dört kapsam kararı | Önerildiği gibi kabul edildi: `serve` API’si, okuma komutlarının JSON çıktısı ve `KAPETL_DB` kapsamda; `raw` sütunları var olmaya devam eder, içerikleri KAP’a bağlıdır (README, “Kararlılık”). |
+| JSON çıktıları ve `serve` için anlık görüntü testleri | Eklendi: [output_surface.rs](rust/crates/cli/tests/output_surface.rs). |
+| 0.2 veritabanının taşınması | Test eklendi (numarasız, tam şemalı, verili veritabanı açılıp numaralanıyor, veri korunuyor); 0.1 düzeni için eski test duruyor. |
 
 **Çıkış:** dört kapsam kararı README’de; gözden geçirme bulgularının hepsi ya düzeltilmiş ya da “olduğu gibi kalıyor” diye kayda geçmiş; kapsamdaki her arayüzün anlık görüntü testi var; v0.3.0 yayımlandı.
 
@@ -61,7 +63,7 @@ Amaç: 1.0 kullanıcısının beklediği işletim güvenini sağlamak. Bu aşama
 
 - `site-watch` en az dört hafta çalışmış, açtığı her issue kapanmış (site değişikliği bir yama sürümüyle karşılanmış) olmalı. (S izler, C düzeltir.)
 - Sıfırdan kurulum testi: boş veritabanına `kapetl build` (varsayılan aralık) bir kez baştan sona; süre, istek sayısı ve veritabanı boyutu PROFILING.md’ye. KAP’a yük bindirmemek için tek seferlik ve `--interval 1` ile. (C, sizin onayınızla.)
-- 0.1 Python sürümüyle ve 0.2 ile oluşturulmuş gerçek bir veritabanının açılıp taşındığının denenmesi. (C)
+- 0.1 Python sürümüyle ve 0.2 ile oluşturulmuş gerçek bir veritabanının açılıp taşındığının denenmesi. (C) — Testlerle tamam (`migrates_old_database`, `database_from_0_2_keeps_its_data`); kullanıcının elindeki gerçek bir veritabanıyla bir kez denenmesi önerilir.
 - İngilizce kısa README (PyPI ve crates.io sayfaları için): ne yapar, kurulum, üç örnek, Türkçe README’ye bağlantı. (C)
 - Hata mesajları: en sık beş hata (WAF/429, ağ yok, veritabanı kilitli, bilinmeyen şirket adı, daha yeni şema) için anlaşılır mesaj ve çözüm önerisi; testlerle. (C) — Tamam: beşinin de mesajı çözüm söylüyor (ilk üçü için ortak `pipeline::hint`, testli).
 - İngilizce README — Tamam: [rust/crates/py/README.md](rust/crates/py/README.md), PyPI ve crates.io sayfası.
