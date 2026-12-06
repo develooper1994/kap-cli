@@ -1,0 +1,28 @@
+[package]
+name = "kapetl-py"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+description = "Python bindings of kapetl (built with maturin; published on PyPI as kapetl)"
+publish = false
+
+[lib]
+name = "_kapetl"
+crate-type = ["cdylib"]
+
+[dependencies]
+kapetl = { path = "../cli" }
+kapetl-net = { workspace = true }
+kapetl-parse = { workspace = true }
+kapetl-store = { workspace = true }
+kapetl-documents = { workspace = true }
+anyhow = { workspace = true }
+chrono = { workspace = true }
+serde_json = { workspace = true }
+serde = { workspace = true }
+pyo3 = { version = "0.30", features = ["abi3-py39"] }
+pythonize = "0.30"

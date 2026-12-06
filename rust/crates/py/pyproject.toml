@@ -1,0 +1,37 @@
+[build-system]
+requires = ["maturin>=1.7,<2"]
+build-backend = "maturin"
+
+[project]
+name = "kapetl"
+description = "Browserless ETL for public KAP (kap.org.tr) data into an offline SQLite database, with a Rust core"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+keywords = ["kap", "borsa istanbul", "bist", "finance", "etl", "sqlite", "turkey"]
+classifiers = [
+    "Programming Language :: Rust",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: Implementation :: CPython",
+    "Topic :: Office/Business :: Financial",
+    "Intended Audience :: Financial and Insurance Industry",
+    "Natural Language :: Turkish",
+]
+dynamic = ["version"]
+
+[project.urls]
+Repository = "https://github.com/develooper1994/kap-cli"
+
+[project.scripts]
+kapetl = "kapetl:main"
+
+[project.optional-dependencies]
+test = ["pytest>=7"]
+
+[tool.maturin]
+python-source = "python"
+module-name = "kapetl._kapetl"
+features = ["pyo3/extension-module"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

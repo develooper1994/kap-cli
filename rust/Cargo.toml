@@ -1,11 +1,15 @@
 [workspace]
 resolver = "2"
-members = ["crates/types", "crates/parse", "crates/net", "crates/store", "crates/documents", "crates/cli"]
+members = ["crates/types", "crates/parse", "crates/net", "crates/store", "crates/documents", "crates/cli", "crates/py"]
 
 [workspace.package]
 version = "0.2.0"
 edition = "2021"
 license = "MIT"
+rust-version = "1.89"
+repository = "https://github.com/develooper1994/kap-cli"
+keywords = ["kap", "bist", "finance", "etl", "sqlite"]
+categories = ["command-line-utilities", "finance"]
 
 [workspace.dependencies]
 anyhow = "1"
@@ -22,11 +26,11 @@ clap = { version = "4", features = ["derive"] }
 rayon = "1"
 html-escape = "0.2"
 tempfile = "3"
-kapetl-types = { path = "crates/types" }
-kapetl-parse = { path = "crates/parse" }
-kapetl-net = { path = "crates/net" }
-kapetl-store = { path = "crates/store" }
-kapetl-documents = { path = "crates/documents" }
+kapetl-types = { path = "crates/types", version = "0.2.0" }
+kapetl-parse = { path = "crates/parse", version = "0.2.0" }
+kapetl-net = { path = "crates/net", version = "0.2.0" }
+kapetl-store = { path = "crates/store", version = "0.2.0" }
+kapetl-documents = { path = "crates/documents", version = "0.2.0" }
 
 [profile.release]
 lto = "thin"

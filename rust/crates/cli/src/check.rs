@@ -18,7 +18,7 @@ use kapetl_parse::{
     kap_datetime, parse_group_list, parse_sector_tree, parse_statement, StatementArchive,
 };
 
-pub const API_REFERENCE: &str = include_str!("../../../../api-reference.json");
+pub const API_REFERENCE: &str = include_str!("../api-reference.json");
 
 enum Fail {
     Kap(KapError),

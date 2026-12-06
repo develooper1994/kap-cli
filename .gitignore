@@ -27,3 +27,6 @@ target
 kap_files/
 __pycache__/
 *.pyc
+*.pyd
+*.so
+rust/crates/py/dist/

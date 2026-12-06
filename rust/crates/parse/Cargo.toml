@@ -3,6 +3,10 @@ name = "kapetl-parse"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 [dependencies]
 kapetl-types = { workspace = true }

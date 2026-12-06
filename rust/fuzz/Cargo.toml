@@ -1,0 +1,64 @@
+[package]
+name = "kapetl-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+# Run with: cargo +nightly fuzz run <target>   (from rust/; needs `cargo install cargo-fuzz`)
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+kapetl-parse = { path = "../crates/parse" }
+kapetl-net = { path = "../crates/net" }
+kapetl-documents = { path = "../crates/documents" }
+
+# keep this crate out of the main workspace
+[workspace]
+members = ["."]
+
+[profile.release]
+debug = 1
+
+[[bin]]
+name = "statement"
+path = "fuzz_targets/statement.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "archive"
+path = "fuzz_targets/archive.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "xlsx"
+path = "fuzz_targets/xlsx.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "text"
+path = "fuzz_targets/text.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "java_bytes"
+path = "fuzz_targets/java_bytes.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "document"
+path = "fuzz_targets/document.rs"
+test = false
+doc = false
+bench = false

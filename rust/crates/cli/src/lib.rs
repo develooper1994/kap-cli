@@ -6,6 +6,7 @@
 //! (SQLite and name resolution) and [`documents`] (attachment analysis).
 
 pub mod check;
+pub mod cli;
 pub mod fetch;
 pub mod output;
 pub mod pipeline;
