@@ -60,7 +60,8 @@ struct Database {
 
 impl Database {
     /// Run a long job without holding the GIL, so other Python threads keep running. The job
-    /// gets its own connection to the same file (and a KAP client when `online`).
+    /// gets its own connection to the same file (and a KAP client when `online`). An in-memory
+    /// database cannot be reopened, so there the job runs on this connection with the GIL held.
     fn detached<T: Send>(
         &self,
         py: Python<'_>,
@@ -69,6 +70,16 @@ impl Database {
         job: impl FnOnce(&Pipeline) -> anyhow::Result<T> + Send,
     ) -> PyResult<T> {
         let (path, interval, lang) = (self.path.clone(), self.interval, self.lang.clone());
+        let in_memory = path.as_os_str().is_empty() || path.as_os_str() == ":memory:";
+        if in_memory {
+            let client = online.then(|| client(interval, &lang));
+            return job(&Pipeline::new(
+                &self.store,
+                client.as_ref(),
+                Self::quiet(verbose),
+            ))
+            .map_err(err);
+        }
         py.detach(move || {
             let store = Store::open(&path)?;
             let client = online.then(|| client(interval, &lang));
