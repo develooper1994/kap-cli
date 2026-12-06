@@ -47,6 +47,73 @@ Missing or incompatible archives return the same typed errors as dataset queries
 
 See the [shared CLI contract](https://github.com/develooper1994/tefas-cli/issues/22).
 
+
+## Compare CLI and HTTP results from Python
+
+Use the disposable database from **Make a disposable database** below. If you
+started the legacy server for that example, stop it with Ctrl+C first. Start
+the versioned server over the same database:
+
+```bash
+kapetl --db kap-api-demo/demo.sqlite serve --local --port 8765
+```
+
+Run the following Python 3 standard-library example from the same working
+directory in another terminal. The date range includes a freshly seeded
+fixture; change it if you are using an older archive. This example runs
+kapetl and calls the loopback API directly. It does not use the native Python
+bindings, write to the archive, or fall back to a live source.
+
+```python
+from contextlib import closing
+from datetime import date, timedelta
+from http.client import HTTPConnection
+import json
+import subprocess
+from urllib.parse import urlencode
+
+DB = "kap-api-demo/demo.sqlite"
+PORT = 8765
+today = date.today()
+params = {
+    "symbol": "ASELS",
+    "from": (today - timedelta(days=1)).isoformat(),
+    "to": today.isoformat(),
+}
+
+def cli_json(*args):
+    completed = subprocess.run(
+        ["kapetl", "--db", DB, *args],
+        check=True,
+        stdout=subprocess.PIPE,
+        timeout=10,
+    )
+    return json.loads(completed.stdout)
+
+def http_json(path):
+    with closing(HTTPConnection("127.0.0.1", PORT, timeout=5)) as conn:
+        conn.request("GET", path)
+        with closing(conn.getresponse()) as response:
+            if response.status != 200:
+                code = response.reason
+                content_type = response.getheader("Content-Type", "").split(";", 1)[0]
+                if content_type == "application/problem+json":
+                    code = json.load(response)["code"]
+                raise RuntimeError(f"HTTP {response.status}: {code}")
+            return json.load(response)
+
+query = cli_json(
+    "query", "disclosures", "--symbol", params["symbol"],
+    "--from", params["from"], "--to", params["to"], "--format", "json",
+)
+status = cli_json("status", "--local", "--format", "json")
+if query != http_json("/v1/datasets/disclosures?" + urlencode(params)):
+    raise RuntimeError("CLI and HTTP disclosure results differ")
+if status != http_json("/v1/status"):
+    raise RuntimeError("CLI and HTTP archive status differ")
+print(json.dumps({"query": query, "status": status}, ensure_ascii=False))
+```
+
 ## Explicitly update company disclosures
 
 Unlike the read examples above, these two commands contact KAP and write to the
