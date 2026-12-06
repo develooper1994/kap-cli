@@ -49,7 +49,7 @@ jobs:
           if [[ "${{ matrix.target }}" == *windows* ]]; then 7z a $name.zip $name >/dev/null; f=$name.zip;
           else tar czf $name.tar.gz $name; f=$name.tar.gz; fi
           shasum -a 256 $f > $f.sha256
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: bin-${{ matrix.target }}
           path: |
@@ -80,7 +80,7 @@ jobs:
           target: ${{ matrix.target }}
           manylinux: ${{ matrix.manylinux }}
           args: --release --locked --out dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: wheels-${{ matrix.os }}-${{ matrix.target }}-${{ matrix.manylinux }}
           path: rust/crates/py/dist
@@ -94,7 +94,7 @@ jobs:
           working-directory: rust/crates/py
           command: sdist
           args: --out dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: wheels-sdist
           path: rust/crates/py/dist

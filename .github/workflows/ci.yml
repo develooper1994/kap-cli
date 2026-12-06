@@ -177,7 +177,7 @@ jobs:
           ${{ matrix.target }} fuzz/corpus/${{ matrix.target }} --
           -max_total_time=${{ github.event_name == 'schedule' && 900 || 90 }} -rss_limit_mb=2048 -timeout=20
       - if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: fuzz-artifacts-${{ matrix.target }}
           path: rust/fuzz/artifacts
@@ -197,7 +197,7 @@ jobs:
         with:
           workspaces: rust
       - run: cargo llvm-cov --workspace --exclude kapetl-py --lcov --output-path lcov.info --summary-only
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: lcov
           path: rust/lcov.info
