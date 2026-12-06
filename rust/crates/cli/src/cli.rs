@@ -86,6 +86,11 @@ struct OutJson {
 
 #[derive(Subcommand)]
 enum Command {
+    /// List implemented v1 capabilities as JSON without opening a database
+    Capabilities {
+        #[arg(long, value_parser = ["json"], default_value = "json")]
+        format: String,
+    },
     /// Create or extend the offline database (resumable)
     Build {
         /// First disclosure date, YYYY-MM-DD [default: Jan 1 two years back]
@@ -355,7 +360,8 @@ impl Command {
     fn online(&self) -> bool {
         !matches!(
             self,
-            Command::Init
+            Command::Capabilities { .. }
+                | Command::Init
                 | Command::Status
                 | Command::Schema
                 | Command::Sources(_)
@@ -460,6 +466,10 @@ where
 }
 
 fn run(cli: Cli) -> Result<u8> {
+    if matches!(cli.command, Command::Capabilities { .. }) {
+        print_json(&crate::CAPABILITIES.to_json())?;
+        return Ok(0);
+    }
     let db = cli.db.clone().unwrap_or_else(crate::default_db_path);
     if let Command::Sql { query, out } = &cli.command {
         print_rows(&read::sql_readonly(&db, query)?, out.format)?;
@@ -817,7 +827,9 @@ fn dispatch(command: Command, db: &Path, store: &Store, p: &Pipeline) -> Result<
             limit: n,
             out,
         } => print_rows(&read::search(store, &text, n)?, out.format)?,
-        Command::Sql { .. } => unreachable!("handled before the store is opened"),
+        Command::Capabilities { .. } | Command::Sql { .. } => {
+            unreachable!("handled before the store is opened")
+        }
     }
     Ok(0)
 }

@@ -24,6 +24,8 @@ kapetl calendar
   --days default=30
   --format [table|json|jsonl|csv] default=table
   <name>
+kapetl capabilities
+  --format [json] default=json
 kapetl check
   --bundle flag
   --format [table|json|jsonl|csv] default=table
