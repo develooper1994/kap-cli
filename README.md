@@ -72,7 +72,7 @@ Okuma komutları `--format table|json|jsonl|csv` alır; çıktı doğrudan başk
 Bir yapay zekâ ajanı veya defter (notebook) veriyi üç yoldan alabilir:
 
 - **Python**: `kapetl.Database().financials("ASELSAN")` gibi çağrılar `dict` listesi döndürür (aşağıda).
-- **HTTP**: `kapetl serve` salt okunur bir JSON API açar (varsayılan `127.0.0.1:8765`): `/status`, `/sources`, `/find?q=`, `/company?name=`, `/financials?name=&year=&period=&table=`, `/news`, `/calendar`, `/search?q=`, `/sql?q=`. `--live` ile `/latest` de açılır.
+- **HTTP**: `kapetl serve` salt okunur bir JSON API açar (varsayılan `127.0.0.1:8765`): `/status`, `/sources`, `/find?q=`, `/company?name=`, `/financials?name=&year=&period=&table=`, `/news`, `/calendar`, `/search?q=`, `/sql?q=`. `--live` ile `/latest` de açılır. [İngilizce API kullanım örnekleri](API-USAGE.md).
 - **Rust**: `kapetl` kütüphane olarak da kullanılabilir (`kapetl::pipeline`, `kapetl::read`, `kapetl::store`).
 
 ### Python
