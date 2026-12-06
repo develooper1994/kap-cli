@@ -57,6 +57,10 @@ bump() {
   sed -i.bak -E "s/^(kapetl-[a-z]+ = \{ path = \"[^\"]+\", version = )\"[^\"]+\"/\1\"$new\"/" "$manifest"
   rm -f "$manifest.bak"
   (cd "$root/rust" && cargo update --workspace --offline >/dev/null 2>&1 || cargo update --workspace >/dev/null)
+  # the fuzz crate is a separate workspace that depends on the crates by path
+  if [[ -f $root/rust/fuzz/Cargo.lock ]]; then
+    (cd "$root/rust/fuzz" && cargo update --workspace --offline >/dev/null 2>&1 || cargo update --workspace >/dev/null)
+  fi
   # Turn [Unreleased] into the new section and open a fresh [Unreleased] above it.
   if ! grep -qE "^## \[$(sed 's/[.]/\\./g' <<<"$new")\]" "$changelog"; then
     awk -v v="$new" -v d="$(date -u +%F)" '

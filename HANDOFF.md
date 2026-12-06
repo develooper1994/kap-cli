@@ -19,14 +19,9 @@ Kullanıcı “v1.0.0 olması için ne gerekiyorsa tamamla” dedi. Plan ve duru
 
 Main’de olanlar: v0.2.0 etiketi ve GitHub sürümü; şema sürümü (`SCHEMA_VERSION = 1`, `PRAGMA user_version`); CLI / şema / Python API anlık görüntü testleri; `site-watch`; Aşama 1 bulgularının çoğu (ROADMAP’teki tablo).
 
-Bu daldaki (henüz PR’sız olabilir) işler:
+Bu dalda tamamlananlar (PR “Release v0.3.0”): JSON çıktısı ve `serve` için anlık görüntü testi; dört kapsam kararı README’de; şema gözden geçirmesi (değişiklik yok, ROADMAP’te gerekçeli); 0.2 veritabanı taşıma testi; CHANGELOG; sürüm 0.3.0 (`scripts/version.sh bump`, fuzz kilit dosyası da güncelleniyor).
 
-1. `rust/crates/cli/tests/output_surface.rs` + `tests/snapshots/output.txt`: okuma komutlarının JSON alan adları/türleri ve `serve` uç noktaları için anlık görüntü testi. **Bitti, yerelde geçiyor.**
-2. README “Kararlılık”: dört kapsam kararı önerildiği gibi kabul edildi (serve API, okuma komutlarının JSON çıktısı, `KAPETL_DB` ve varsayılan yol kapsamda; `raw` sütunlarının içeriği KAP’a bağlı). Ayrıca: saatler Türkiye yerel saati (ofsetsiz ISO metin), `financials` satırlarındaki dönem sütunlarının adları tablodaki başlıklardan gelir.
-3. Şema gözden geçirmesi: değişiklik yok, “olduğu gibi kalıyor” diye ROADMAP’e işlenir (`expected_filings.year` TEXT: fon kurallarında yıl yok; `code` sütunu şirket ve fon kodunu birlikte taşıdığı için `stock_code` değil).
-4. 0.2 veritabanı taşıma testi (numarasız, tam şemalı, veri dolu) `rust/crates/store/tests/schema.rs` içine.
-5. ROADMAP Aşama 1 tablosunu ve CHANGELOG `[Unreleased]` bölümünü güncellemek; `scripts/version.sh bump 0.3.0`.
-6. PR, CI, birleştirme; kullanıcıya `git tag -a v0.3.0 -m v0.3.0 origin/main && git push origin v0.3.0` komutunu yazmak.
+Kalan adım: PR’ın CI’ı yeşilse birleştirmek, sonra kullanıcıya `git fetch origin && git tag -a v0.3.0 -m v0.3.0 origin/main && git push origin v0.3.0` komutunu vermek. Ardından ROADMAP Aşama 1’i “tamam” olarak işaretlemek.
 
 Sonraki aşamalar (ROADMAP): Aşama 2’de kalan, zamana ve kullanıcıya bağlı işler: `site-watch`’ın 4 hafta izlenmesi, kullanıcı onayıyla bir kez sıfırdan `kapetl build` ölçümü, PyPI/crates.io ayarları (kullanıcı). Sonra `1.0.0-rc.1`, iki hafta, `1.0.0`.
 

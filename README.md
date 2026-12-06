@@ -233,13 +233,18 @@ Etiket [release.yml](.github/workflows/release.yml) iş akışını başlatır: 
 
 ## Kararlılık
 
-1.0 ile birlikte aşağıdaki arayüzler (kapsamın son hâli [ROADMAP.md](ROADMAP.md), Aşama 1’de kesinleşir) Anlamsal Sürümleme sözü kapsamına girer: kaldırma, yeniden adlandırma veya anlam değişikliği yalnızca MAJOR sürümde yapılır; ekleme MINOR sürümde gelir. 1.0’a kadar MINOR sürümler de bunları değiştirebilir; her değişiklik [CHANGELOG.md](CHANGELOG.md) dosyasında yazılır.
+1.0 ile birlikte aşağıdaki arayüzler Anlamsal Sürümleme sözü kapsamına girer: kaldırma, yeniden adlandırma veya anlam değişikliği yalnızca MAJOR sürümde yapılır; ekleme MINOR sürümde gelir. 1.0’a kadar MINOR sürümler de bunları değiştirebilir; her değişiklik [CHANGELOG.md](CHANGELOG.md) dosyasında yazılır.
 
 - **Komut satırı:** komutlar, seçenekler, seçenek değerleri ve varsayılanlar, çıkış kodları (0 başarılı, 1 hata, 2 kullanım hatası ya da başarısız `check`). Yardım metinleri ve tablo biçimindeki çıktının görünümü kapsam dışıdır; betikler `--format json|jsonl|csv` kullanmalıdır.
 - **Veritabanı:** tablolar, sütunlar ve `v_*` görünümleri. Şemanın sürümü `PRAGMA user_version` içinde tutulur; eski veritabanları açılışta yeni şemaya taşınır, daha yeni bir `kapetl`’in oluşturduğu veritabanı ise değiştirilmeden reddedilir. `raw` gibi KAP’ın ham yanıtını saklayan sütunların içeriği KAP’a bağlıdır.
 - **Python API:** `kapetl` modülünün `__all__` içindeki adları, `Database` metotları ve parametreleri ([_kapetl.pyi](rust/crates/py/python/kapetl/_kapetl.pyi)).
+- **JSON çıktısı:** `company`, `financials`, `news`, `calendar`, `find`, `search`, `status` ve `sources` komutlarının `--format json|jsonl|csv` çıktısındaki alan adları ve değer türleri; aynı veriyi döndüren Python `Database` metotları. `financials` satırlarındaki dönem sütunlarının adları (`Cari Dönem 01.01.2025 - 31.12.2025` gibi) tablonun kendi başlıklarından gelir ve veriye bağlıdır.
+- **Yerel HTTP API (`serve`):** uç noktaların yolları, parametreleri ve yanıtların alanları (yanıtlar yukarıdaki JSON çıktısıyla aynıdır; `/v1/capabilities` kendi sürümünü taşır).
+- **Ortam:** `KAPETL_DB` değişkeni ve varsayılan veritabanı yolu (`<veri klasörü>/kapetl/kap.sqlite`).
 
-Rust kütüphane crate’leri (`kapetl-types`, `-parse`, `-net`, `-store`, `-documents` ve `kapetl` crate’inin kütüphane kısmı) bu araçlara hizmet eder ve her sürümde değişebilir. Üç arayüzün her biri için bir anlık görüntü testi vardır ([CLI](rust/crates/cli/tests/cli_surface.rs), [şema](rust/crates/store/tests/schema.rs), [Python](rust/crates/py/tests/test_api_surface.py)); bir değişiklik bu testleri bilerek güncellemeden CI’dan geçmez.
+Saatler ve tarihler Türkiye yerel saatiyle, ofsetsiz ISO metin olarak saklanır (`2026-12-04 10:00:00`, `2026-12-04`).
+
+Rust kütüphane crate’leri (`kapetl-types`, `-parse`, `-net`, `-store`, `-documents` ve `kapetl` crate’inin kütüphane kısmı) bu araçlara hizmet eder ve her sürümde değişebilir. Her arayüz için bir anlık görüntü testi vardır ([CLI](rust/crates/cli/tests/cli_surface.rs), [şema](rust/crates/store/tests/schema.rs), [JSON çıktısı ve `serve`](rust/crates/cli/tests/output_surface.rs), [Python](rust/crates/py/tests/test_api_surface.py)); bir değişiklik bu testleri bilerek güncellemeden CI’dan geçmez.
 
 **Kullanımdan kaldırma:** 1.0’dan sonra kaldırılacak bir komut, seçenek, sütun ya da Python adı önce bir MINOR sürümde CHANGELOG’da “Kullanımdan kalkacak” başlığı altında ve kullanıldığında stderr’e yazılan bir uyarıyla işaretlenir; en erken bir sonraki MAJOR sürümde kaldırılır. Yeniden adlandırmalarda eski ad o zamana kadar takma ad olarak çalışır.
 

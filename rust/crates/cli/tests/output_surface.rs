@@ -164,7 +164,7 @@ fn read_output_matches_snapshot() {
             .filter(|kv| !kv.is_empty())
             .map(|kv| kv.split('=').next().unwrap())
             .collect();
-        text.push_str(&format!("  {path} {}\n", params.join(",")).trim_end());
+        text.push_str(format!("  {path} {}", params.join(",")).trim_end());
         text.push('\n');
     }
 
