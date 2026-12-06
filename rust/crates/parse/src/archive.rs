@@ -58,9 +58,9 @@ pub fn iter_statement_archive<R: Read + Seek>(reader: R) -> Result<Vec<ArchiveEn
     for i in 0..zip.len() {
         let name = zip_name(zip.by_index_raw(i)?.name_raw());
         if let Some((code, index, year, period)) = match_name(&name) {
-            let mut file = zip.by_index(i)?;
-            let mut data = Vec::with_capacity(file.size() as usize);
-            file.read_to_end(&mut data)?;
+            let file = zip.by_index(i)?;
+            let size = file.size();
+            let data = crate::read_member(file, size, crate::MAX_MEMBER)?;
             out.push((code, index, year, period, data));
         }
     }
@@ -132,10 +132,9 @@ impl StatementArchive {
     /// Decompress one member.
     pub fn read(&self, member: &ArchiveMember) -> Result<Vec<u8>, ParseError> {
         let mut zip = zip::ZipArchive::new(Cursor::new(&self.data[..]))?;
-        let mut file = zip.by_index(member.position)?;
-        let mut out = Vec::with_capacity(file.size() as usize);
-        file.read_to_end(&mut out)?;
-        Ok(out)
+        let file = zip.by_index(member.position)?;
+        let size = file.size();
+        crate::read_member(file, size, crate::MAX_MEMBER)
     }
 
     /// Decompress and parse one member.

@@ -6,7 +6,7 @@ use kapetl_types::{GroupMember, ItemRecord};
 use quick_xml::events::Event;
 use quick_xml::Reader;
 use std::collections::HashMap;
-use std::io::{Cursor, Read};
+use std::io::Cursor;
 
 fn xml_err(e: impl std::fmt::Display) -> ParseError {
     ParseError::Xml(e.to_string())
@@ -30,10 +30,9 @@ fn read_part(
     name: &str,
 ) -> Result<Option<Vec<u8>>, ParseError> {
     match zip.by_name(name) {
-        Ok(mut f) => {
-            let mut buf = Vec::with_capacity(f.size() as usize);
-            f.read_to_end(&mut buf)?;
-            Ok(Some(buf))
+        Ok(f) => {
+            let size = f.size();
+            Ok(Some(crate::read_member(f, size, crate::MAX_MEMBER)?))
         }
         Err(zip::result::ZipError::FileNotFound) => Ok(None),
         Err(e) => Err(e.into()),
