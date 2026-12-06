@@ -7,6 +7,7 @@ Bu dosya [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) biçimini, 
 ### Eklendi
 
 - `--refresh`: `find`, `company`, `financials`, `news`, `search` ve `calendar` önce okudukları verinin `update`’teki karşılığını KAP’tan artımlı olarak çeker, sonra yerel veritabanından okur. Python’da aynı metotlara `refresh=False` parametresi. Varsayılan davranış (yalnızca yerel okuma) değişmedi.
+- `kapetl query disclosures` ile simge ve tarih aralığına göre salt okunur yerel bildirim sorgusu ve `serve --local` kipinde buna karşılık gelen `GET /v1/datasets/disclosures` uç noktası.
 
 ## [0.3.0] - 2026-12-06
 

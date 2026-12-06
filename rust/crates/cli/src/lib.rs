@@ -13,6 +13,7 @@ pub mod cli;
 pub mod fetch;
 pub mod output;
 pub mod pipeline;
+mod query;
 pub mod read;
 pub mod serve;
 

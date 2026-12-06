@@ -15,7 +15,7 @@ use serde_json::{json, Value};
 use crate::output::{write_rows, Format, Row};
 use crate::pipeline::{self, parse_date, AttachmentFilter, DetailFilter, Pipeline};
 use crate::read::{self, list, member_oids, Selection};
-use crate::{check, fetch, serve};
+use crate::{check, fetch, query, serve};
 use kapetl_net::{api, KapClient, Lang};
 use kapetl_store::{names, Store};
 
@@ -98,6 +98,11 @@ enum Command {
     Capabilities {
         #[arg(long, value_parser = ["json"], default_value = "json")]
         format: String,
+    },
+    /// Query a typed dataset in the local SQLite archive
+    Query {
+        #[command(subcommand)]
+        dataset: query::Dataset,
     },
     /// Create or extend the offline database (resumable)
     Build {
@@ -286,6 +291,12 @@ enum Command {
         /// Allow /latest, which asks KAP live
         #[arg(long)]
         live: bool,
+        /// Serve only the versioned local contract, without archive initialization
+        #[arg(long, conflicts_with = "live")]
+        local: bool,
+        /// Override the loopback port in local mode (0 selects an available port)
+        #[arg(long, requires = "local", conflicts_with = "address")]
+        port: Option<u16>,
     },
     /// Find companies, funds, indices, sectors or items by name
     Find {
@@ -381,6 +392,7 @@ impl Command {
         !matches!(
             self,
             Command::Capabilities { .. }
+                | Command::Query { .. }
                 | Command::Init
                 | Command::Status
                 | Command::Schema
@@ -508,6 +520,23 @@ fn run(cli: Cli) -> Result<u8> {
         return Ok(0);
     }
     let db = cli.db.clone().unwrap_or_else(crate::default_db_path);
+    if let Command::Query { dataset } = &cli.command {
+        print_json(&dataset.read(&db)?)?;
+        return Ok(0);
+    }
+    if let Command::Serve {
+        address,
+        local: true,
+        port,
+        ..
+    } = &cli.command
+    {
+        let address = port
+            .map(|port| format!("127.0.0.1:{port}"))
+            .unwrap_or_else(|| address.clone());
+        query::serve_local(&db, &address)?;
+        return Ok(0);
+    }
     if let Command::Sql { query, out } = &cli.command {
         print_rows(&read::sql_readonly(&db, query)?, out.format)?;
         return Ok(0);
@@ -791,7 +820,7 @@ fn dispatch(command: Command, db: &Path, store: &Store, p: &Pipeline) -> Result<
             let rows = read::latest_live(p.client()?, (!no_store).then_some(store), n)?;
             print_rows(&rows, out.format)?;
         }
-        Command::Serve { address, live } => {
+        Command::Serve { address, live, .. } => {
             serve::serve(
                 store,
                 db,
@@ -873,7 +902,7 @@ fn dispatch(command: Command, db: &Path, store: &Store, p: &Pipeline) -> Result<
             out,
             ..
         } => print_rows(&read::search(store, &text, n)?, out.format)?,
-        Command::Capabilities { .. } | Command::Sql { .. } => {
+        Command::Capabilities { .. } | Command::Query { .. } | Command::Sql { .. } => {
             unreachable!("handled before the store is opened")
         }
     }
