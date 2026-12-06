@@ -13,6 +13,7 @@ Bu dosya [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) biçimini, 
 
 ### Eklendi
 
+- Yerel, makine okunur özellik keşfi: `kapetl capabilities --format json` ve `GET /v1/capabilities`; İngilizce çevrimdışı CodeAct örneği.
 - Sık hatalar için çözüm önerisi (komut satırında ve Python hata mesajlarında): ağ yok, veritabanı başka bir program tarafından kilitli, KAP istekleri sınırlıyor.
 - `--period`/`--periods` yardım metinleri kabul edilen yazımları listeler; README’de dönem yazımları ve kullanımdan kaldırma kuralı.
 
