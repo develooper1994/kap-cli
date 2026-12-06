@@ -25,6 +25,8 @@ the interval if it matches more than 1,000 rows.
 
 ## Run the same query via the versioned local API
 
+The [OpenAPI specification](docs/openapi.yml) describes the read-only v1 routes.
+
 ```bash
 kapetl --db kap.sqlite serve --local --port 8765
 # In another terminal:
