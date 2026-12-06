@@ -75,7 +75,7 @@ Okuma komutları yalnızca yerel veritabanını okur, KAP’a gitmez; veri yoksa
 | `company`, `financials` | listeler, şirket bildirimleri ve yeni finansal tablolar |
 | `news` | listeler, şirket ve fon bildirimleri |
 | `search` | bildirimler ve son günlerin bildirim metinleri |
-| `calendar` | beklenen bildirimler ve hak kullanımları |
+| `calendar` | listeler, beklenen bildirimler ve hak kullanımları |
 
 ```console
 kapetl financials aselsan --refresh       # önce yeni tabloları çek, sonra göster

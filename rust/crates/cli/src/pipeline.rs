@@ -126,7 +126,7 @@ pub enum Refresh {
     Disclosures,
     /// disclosures and their text (`search`)
     Texts,
-    /// expected filings and corporate actions (`calendar`)
+    /// names, expected filings and corporate actions (`calendar`)
     Calendar,
 }
 
@@ -1008,7 +1008,9 @@ impl<'a> Pipeline<'a> {
                 "disclosures": self.disclosures(None, None, true, 30)?,
                 "details": details()?,
             }),
+            // a named calendar resolves the company through the reference lists
             Refresh::Calendar => json!({
+                "reference": self.reference_if_stale()?,
                 "expected": self.expected(None, None, true)?,
                 "ca": self.ca(None)?,
             }),
