@@ -150,24 +150,8 @@ impl<'a> Query<'a> {
     }
 
     fn read(&self, path: &Path) -> Result<Value, LocalError> {
-        match std::fs::metadata(path) {
-            Ok(info) if info.is_file() => {}
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                return Err(LocalError::MissingArchive)
-            }
-            _ => return Err(LocalError::Archive),
-        }
-        let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-        conn.busy_timeout(Duration::from_secs(2))?;
-        // Match the authoritative MKK identity used by the existing news read. The disclosure's
-        // display code can be different or absent; the publish time is already Turkish wall time.
-        let mut stmt = conn.prepare(
-            "SELECT d.disclosure_index, d.publish_time, d.stock_code, d.company_title, d.title, d.summary
-             FROM disclosures AS d
-             WHERE d.mkk_member_oid IN (SELECT mkk_member_oid FROM companies WHERE stock_code = ?1)
-               AND d.publish_time >= ?2 AND substr(d.publish_time, 1, 10) <= ?3
-             ORDER BY d.publish_time, d.disclosure_index LIMIT ?4",
-        )?;
+        let conn = reader(path)?;
+        let mut stmt = conn.prepare(DISCLOSURE_QUERY)?;
         let mut result = stmt.query(params![
             self.symbol,
             self.from,
@@ -201,6 +185,41 @@ impl<'a> Query<'a> {
     }
 }
 
+// Match the authoritative MKK identity used by news; a disclosure's display code can be
+// different or absent. Its stored publish time is already Turkish wall time.
+const DISCLOSURE_QUERY: &str =
+    "SELECT d.disclosure_index, d.publish_time, d.stock_code, d.company_title, d.title, d.summary
+     FROM disclosures AS d
+     WHERE d.mkk_member_oid IN (SELECT mkk_member_oid FROM companies WHERE stock_code = ?1)
+       AND d.publish_time >= ?2 AND substr(d.publish_time, 1, 10) <= ?3
+     ORDER BY d.publish_time, d.disclosure_index LIMIT ?4";
+
+fn reader(path: &Path) -> Result<Connection, LocalError> {
+    match std::fs::metadata(path) {
+        Ok(info) if info.is_file() => {}
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Err(LocalError::MissingArchive),
+        _ => return Err(LocalError::Archive),
+    }
+    let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    conn.busy_timeout(Duration::from_secs(2))?;
+    Ok(conn)
+}
+
+pub(crate) fn status(path: &Path) -> Result<Value, LocalError> {
+    let conn = reader(path)?;
+    // Preparing the real query checks the disclosure schema without scanning rows.
+    conn.prepare(DISCLOSURE_QUERY)?;
+    // The stream watermarks are not per-symbol/day coverage. Generic runs lack stream and
+    // date scope, and a successful run may have done no work. Neither is reliable here.
+    Ok(json!({
+        "api_version": "v1",
+        "dataset": DATASET,
+        "source": "local",
+        "coverage_days": null,
+        "last_run": null,
+    }))
+}
+
 fn date(text: &str) -> Result<Date, LocalError> {
     if text.len() != 10
         || !text.bytes().enumerate().all(|(i, b)| match i {
@@ -220,20 +239,22 @@ pub(crate) fn capabilities() -> Value {
         "api_version": "v1",
         "read_source": "local",
         "datasets": [DATASET],
-        "operations": ["getCapabilities", "queryDisclosures"],
+        "operations": ["getCapabilities", "queryDisclosures", "getStatus"],
     })
 }
 
 fn route(method: &Method, uri: &str, db: &Path) -> Result<Value, LocalError> {
     let (path, raw) = uri.split_once('?').unwrap_or((uri, ""));
-    if path != DATASET_PATH && uri != "/v1/capabilities" {
+    if path != DATASET_PATH && !matches!(uri, "/v1/capabilities" | "/v1/status") {
         return Err(LocalError::NotFound);
     }
     if *method != Method::Get {
         return Err(LocalError::Method);
     }
-    if uri == "/v1/capabilities" {
-        return Ok(capabilities());
+    match uri {
+        "/v1/capabilities" => return Ok(capabilities()),
+        "/v1/status" => return status(db),
+        _ => {}
     }
     // The canonical alphabet and ISO dates fit into unescaped URL parameters exactly.
     let pairs = raw

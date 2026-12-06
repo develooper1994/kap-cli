@@ -141,7 +141,13 @@ enum Command {
     /// Create an empty database
     Init,
     /// What is loaded, watermarks and recent runs
-    Status,
+    Status {
+        /// Read only the v1 disclosure archive status without initialization
+        #[arg(long)]
+        local: bool,
+        #[arg(long, requires = "local", value_parser = ["json"])]
+        format: Option<String>,
+    },
     /// Print the database schema
     Schema,
     /// Where each table's data comes from
@@ -394,7 +400,7 @@ impl Command {
             Command::Capabilities { .. }
                 | Command::Query { .. }
                 | Command::Init
-                | Command::Status
+                | Command::Status { .. }
                 | Command::Schema
                 | Command::Sources(_)
                 | Command::Documents { .. }
@@ -520,6 +526,10 @@ fn run(cli: Cli) -> Result<u8> {
         return Ok(0);
     }
     let db = cli.db.clone().unwrap_or_else(crate::default_db_path);
+    if matches!(cli.command, Command::Status { local: true, .. }) {
+        print_json(&query::status(&db)?)?;
+        return Ok(0);
+    }
     if let Command::Query { dataset } = &cli.command {
         print_json(&dataset.read(&db)?)?;
         return Ok(0);
@@ -567,7 +577,7 @@ fn dispatch(command: Command, db: &Path, store: &Store, p: &Pipeline) -> Result<
     }
     match command {
         Command::Init => println!("{} ready", db.display()),
-        Command::Status => print_json(&read::status(store, db)?)?,
+        Command::Status { local: false, .. } => print_json(&read::status(store, db)?)?,
         Command::Schema => {
             let mut stmt = store.conn().prepare(
                 "SELECT sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' \
@@ -902,7 +912,10 @@ fn dispatch(command: Command, db: &Path, store: &Store, p: &Pipeline) -> Result<
             out,
             ..
         } => print_rows(&read::search(store, &text, n)?, out.format)?,
-        Command::Capabilities { .. } | Command::Query { .. } | Command::Sql { .. } => {
+        Command::Capabilities { .. }
+        | Command::Query { .. }
+        | Command::Sql { .. }
+        | Command::Status { local: true, .. } => {
             unreachable!("handled before the store is opened")
         }
     }

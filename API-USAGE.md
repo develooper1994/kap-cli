@@ -29,6 +29,7 @@ the interval if it matches more than 1,000 rows.
 kapetl --db kap.sqlite serve --local --port 8765
 # In another terminal:
 curl -fsS http://127.0.0.1:8765/v1/capabilities
+curl -fsS http://127.0.0.1:8765/v1/status
 curl -fsS 'http://127.0.0.1:8765/v1/datasets/disclosures?symbol=ASELS&from=2026-12-01&to=2026-12-03'
 ```
 
@@ -38,6 +39,12 @@ without an archive, but a dataset request then returns HTTP 503
 (`invalid_query`) and 422 (`row_limit`), respectively, as
 `application/problem+json`. Do not pass `--live` with `--local`. Existing
 unversioned endpoints remain available from the legacy `serve` mode below.
+The same status is available with `kapetl --db kap.sqlite status --local --format json`.
+It reports `coverage_days: null` and `last_run: null` because the current
+disclosures archive does not track verified coverage days or dataset-specific
+completed runs. Those values do not imply zero covered days or no ETL jobs.
+Missing or incompatible archives return the same typed errors as dataset queries.
+
 See the [shared CLI contract](https://github.com/develooper1994/tefas-cli/issues/22).
 
 ## Make a disposable database
