@@ -79,7 +79,7 @@ fn extension(file_name: &str) -> String {
 pub(crate) fn zip_kind(content: &[u8]) -> Option<&'static str> {
     let archive = zip::ZipArchive::new(Cursor::new(content)).ok()?;
     let mut found = [false; 3];
-    for name in archive.file_names() {
+    for name in archive.file_names().filter_map(Result::ok) {
         found[0] |= name.starts_with("xl/");
         found[1] |= name.starts_with("word/");
         found[2] |= name.starts_with("ppt/");

@@ -486,7 +486,7 @@ pub fn sql_readonly(path: &Path, query: &str) -> Result<Vec<Row>> {
     let mut stmt = conn
         .prepare(query)
         .map_err(|e| anyhow::anyhow!("SQL error: {e}"))?;
-    let columns: Vec<String> = stmt.column_names().iter().map(|c| c.to_string()).collect();
+    let columns: Vec<String> = stmt.column_names().map(|c| c.to_string()).collect();
     let mut rows = stmt
         .query([])
         .map_err(|e| anyhow::anyhow!("SQL error: {e}"))?;

@@ -959,7 +959,7 @@ impl Store {
     /// Run SQL and return every row as a column-ordered JSON object (blobs become hex strings).
     pub fn query(&self, sql: &str, params: &[&dyn ToSql]) -> Result<Vec<Row>> {
         let mut stmt = self.conn.prepare_cached(sql)?;
-        let columns: Vec<String> = stmt.column_names().iter().map(|s| s.to_string()).collect();
+        let columns: Vec<String> = stmt.column_names().map(|s| s.to_string()).collect();
         let mut rows = stmt.query(params)?;
         let mut out = Vec::new();
         while let Some(r) = rows.next()? {
