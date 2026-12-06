@@ -104,6 +104,12 @@ kapetl news
   --limit default=50
   --refresh flag
   <name>
+kapetl query
+kapetl query disclosures
+  --format [json] default=json
+  --from required
+  --symbol required
+  --to required
 kapetl reference
 kapetl schema
 kapetl search
@@ -114,6 +120,8 @@ kapetl search
 kapetl serve
   --address default=127.0.0.1:8765
   --live flag
+  --local flag
+  --port
 kapetl sources
   --format [table|json|jsonl|csv] default=table
 kapetl sql

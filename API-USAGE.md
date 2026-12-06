@@ -6,6 +6,40 @@ the service does not authenticate clients. The examples below do not contact KAP
 and do not use an API key. [API.md](API.md) is a separate reference for the
 upstream KAP website, not the local HTTP service.
 
+## Query a local archive from the CLI
+
+```bash
+kapetl --db kap.sqlite query disclosures \
+  --symbol ASELS --from 2026-12-01 --to 2026-12-03 --format json
+```
+
+This command reads an existing archive without migrating it or contacting KAP.
+Both dates are inclusive Turkish calendar dates (up to 3,660 days). Symbols
+accept 1–16 ASCII letters, digits, hyphens or underscores and are normalized
+to uppercase. A response includes
+`api_version`, `dataset`, `source`, the normalized `query`, `coverage`, and
+`rows` (earliest first; equal times are ordered by ascending disclosure index).
+`coverage.state` is `unknown`: an empty list means no matching rows in this
+archive, not that KAP published nothing. A missing archive is an error. Shorten
+the interval if it matches more than 1,000 rows.
+
+## Run the same query via the versioned local API
+
+```bash
+kapetl --db kap.sqlite serve --local --port 8765
+# In another terminal:
+curl -fsS http://127.0.0.1:8765/v1/capabilities
+curl -fsS 'http://127.0.0.1:8765/v1/datasets/disclosures?symbol=ASELS&from=2026-12-01&to=2026-12-03'
+```
+
+The query and capabilities routes never fetch from KAP. The server starts even
+without an archive, but a dataset request then returns HTTP 503
+(`archive_missing`). Invalid filters and over-limit results return HTTP 400
+(`invalid_query`) and 422 (`row_limit`), respectively, as
+`application/problem+json`. Do not pass `--live` with `--local`. Existing
+unversioned endpoints remain available from the legacy `serve` mode below.
+See the [shared CLI contract](https://github.com/develooper1994/tefas-cli/issues/22).
+
 ## Make a disposable database
 
 Run these commands in Bash (Git Bash on Windows also works) with `kapetl`, Python
