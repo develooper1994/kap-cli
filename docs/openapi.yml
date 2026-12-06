@@ -1,0 +1,258 @@
+openapi: 3.0.3
+info:
+  title: KAP CLI local API
+  version: 'v1'
+  description: |
+    Read-only v1 API served by `kapetl serve --local`. The server is loopback-only and
+    unauthenticated. It reads an existing SQLite archive and never contacts KAP.
+    Legacy routes and CLI writes are outside this specification.
+    An unknown route returns 404 (`not_found`). A non-GET method on a known route
+    returns 405 (`method_not_allowed`) with `Allow: GET`.
+servers:
+  - url: http://127.0.0.1:8765
+    description: Default loopback address
+paths:
+  /v1/capabilities:
+    get:
+      operationId: getCapabilities
+      summary: Discover the local API
+      description: Works even if the archive is missing or unusable.
+      responses:
+        '200':
+          description: Local service capabilities
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Capabilities'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/datasets/disclosures:
+    get:
+      operationId: queryDisclosures
+      summary: Query local company disclosure headers
+      description: |
+        The dates are inclusive Turkish calendar dates. The interval cannot be
+        reversed or exceed 3,660 days. Pass each parameter once, using literal
+        ASCII characters; unknown, repeated and percent-encoded parameters are
+        rejected. Rows are ordered by stored publication time, then disclosure
+        index, both ascending. Zero rows means no matching local records, not
+        verified absence of filings. More than 1,000 matches returns an error
+        rather than a truncated response.
+      parameters:
+        - name: symbol
+          in: query
+          required: true
+          description: Case-insensitive BIST symbol, returned in uppercase.
+          schema:
+            type: string
+            pattern: '^[A-Za-z0-9_-]{1,16}$'
+        - name: from
+          in: query
+          required: true
+          description: First market date (inclusive).
+          schema:
+            $ref: '#/components/schemas/MarketDate'
+        - name: to
+          in: query
+          required: true
+          description: Last market date (inclusive).
+          schema:
+            $ref: '#/components/schemas/MarketDate'
+      responses:
+        '200':
+          description: Archived rows and their coverage state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DisclosuresQueryResult'
+        '400':
+          description: Invalid selector or range (`invalid_query`)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: More than 1,000 matching rows (`row_limit`)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          $ref: '#/components/responses/ArchiveError'
+        '503':
+          $ref: '#/components/responses/ArchiveMissing'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/status:
+    get:
+      operationId: getStatus
+      summary: Read local disclosure archive status
+      responses:
+        '200':
+          description: Local status; untracked coverage and runs are null
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArchiveStatus'
+        '500':
+          $ref: '#/components/responses/ArchiveError'
+        '503':
+          $ref: '#/components/responses/ArchiveMissing'
+        default:
+          $ref: '#/components/responses/Problem'
+components:
+  responses:
+    ArchiveMissing:
+      description: The local archive does not exist (`archive_missing`)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    ArchiveError:
+      description: The local archive cannot be used (`archive_error`)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Problem:
+      description: Problem details
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+  schemas:
+    Capabilities:
+      type: object
+      required: [product, api_version, read_source, datasets, operations]
+      properties:
+        product:
+          type: string
+          enum: [kap]
+        api_version:
+          type: string
+          enum: [v1]
+        read_source:
+          type: string
+          enum: [local]
+        datasets:
+          type: array
+          items:
+            type: string
+            enum: [disclosures]
+        operations:
+          type: array
+          items:
+            type: string
+            enum: [getCapabilities, queryDisclosures, getStatus]
+    MarketDate:
+      type: string
+      format: date
+      pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+    QuerySelector:
+      type: object
+      required: [symbol, from, to]
+      properties:
+        symbol:
+          type: string
+          pattern: '^[A-Z0-9_-]{1,16}$'
+        from:
+          $ref: '#/components/schemas/MarketDate'
+        to:
+          $ref: '#/components/schemas/MarketDate'
+    Coverage:
+      type: object
+      required: [state]
+      properties:
+        state:
+          type: string
+          description: Coverage is currently untracked and is never inferred from row count.
+          enum: [unknown]
+    DisclosureRow:
+      type: object
+      required: [disclosure_index, time, code, company, title, summary, link]
+      properties:
+        disclosure_index:
+          type: integer
+          format: int64
+        time:
+          type: string
+          description: Stored Turkish local publication time, normally YYYY-MM-DD HH:MM:SS without an offset.
+        code:
+          type: string
+          nullable: true
+          description: Archived display code; can differ from the requested symbol.
+        company:
+          type: string
+          nullable: true
+        title:
+          type: string
+          nullable: true
+        summary:
+          type: string
+          nullable: true
+        link:
+          type: string
+          format: uri
+    DisclosuresQueryResult:
+      type: object
+      required: [api_version, dataset, source, query, coverage, rows]
+      properties:
+        api_version:
+          type: string
+          enum: [v1]
+        dataset:
+          type: string
+          enum: [disclosures]
+        source:
+          type: string
+          enum: [local]
+        query:
+          $ref: '#/components/schemas/QuerySelector'
+        coverage:
+          $ref: '#/components/schemas/Coverage'
+        rows:
+          type: array
+          maxItems: 1000
+          items:
+            $ref: '#/components/schemas/DisclosureRow'
+    ArchiveStatus:
+      type: object
+      required: [api_version, dataset, source, coverage_days, last_run]
+      properties:
+        api_version:
+          type: string
+          enum: [v1]
+        dataset:
+          type: string
+          enum: [disclosures]
+        source:
+          type: string
+          enum: [local]
+        coverage_days:
+          type: integer
+          minimum: 0
+          nullable: true
+          description: Currently null because verified day coverage is not tracked. Null does not mean zero.
+        last_run:
+          type: object
+          nullable: true
+          enum: [null]
+          description: Currently null because trustworthy dataset-specific runs are not tracked.
+    ProblemCode:
+      type: string
+      enum: [not_found, method_not_allowed, invalid_query, archive_missing, archive_error, row_limit]
+    Problem:
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type:
+          type: string
+          enum: ['about:blank']
+        title:
+          type: string
+        status:
+          type: integer
+        code:
+          $ref: '#/components/schemas/ProblemCode'
+        detail:
+          type: string
