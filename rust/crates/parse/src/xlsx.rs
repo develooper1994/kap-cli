@@ -280,8 +280,9 @@ impl SheetState<'_> {
 fn int_of_float(text: &str) -> Result<i64, ParseError> {
     text.trim()
         .parse::<f64>()
-        .map(|f| f as i64)
-        .map_err(|_| ParseError::Value(format!("could not convert {text:?} to a number")))
+        .ok()
+        .and_then(kapetl_types::int_of_f64)
+        .ok_or_else(|| ParseError::Value(format!("could not convert {text:?} to a number")))
 }
 
 /// Parse a compareItems XLSX into one [`ItemRecord`] per (disclosure row, item column).

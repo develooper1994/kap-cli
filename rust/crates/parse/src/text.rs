@@ -110,12 +110,22 @@ fn push_codepoint(out: &mut String, n: u64) {
     match n {
         0 => out.push('\u{fffd}'),
         0x0d => out.push('\r'),
-        0x80..=0x9f => out.push(CP1252[(n - 0x80) as usize]),
+        0x80..=0x9f => out.push(
+            CP1252
+                .get(usize::try_from(n - 0x80).unwrap_or(0))
+                .copied()
+                .unwrap_or('\u{fffd}'),
+        ),
         0xd800..=0xdfff => out.push('\u{fffd}'),
         n if n > 0x10ffff => out.push('\u{fffd}'),
         0x1..=0x8 | 0xb | 0xe..=0x1f | 0x7f | 0xfdd0..=0xfdef => {}
         n if n & 0xfffe == 0xfffe => {}
-        n => out.push(char::from_u32(n as u32).unwrap_or('\u{fffd}')),
+        n => out.push(
+            u32::try_from(n)
+                .ok()
+                .and_then(char::from_u32)
+                .unwrap_or('\u{fffd}'),
+        ),
     }
 }
 

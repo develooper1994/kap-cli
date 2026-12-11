@@ -1,0 +1,2 @@
+# dbg! in a test is a debugging aid, not a leftover
+allow-dbg-in-tests = true

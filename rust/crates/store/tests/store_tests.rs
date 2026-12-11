@@ -614,6 +614,20 @@ fn periods_years_classes_items() {
         names::years("2021-2023", None).unwrap(),
         vec![2021, 2022, 2023]
     );
+    // a year that is not a date is refused before a range is expanded
+    for bad in [
+        "0",
+        "10000",
+        "4294967297",
+        "2021-99999999999",
+        "son 0",
+        "son 99999",
+    ] {
+        assert!(
+            names::years(bad, Date::new(2026, 12, 5).ok()).is_err(),
+            "{bad}"
+        );
+    }
     assert_eq!(names::disclosure_class("özel durum").unwrap(), Some("ODA"));
     assert_eq!(names::disclosure_class("").unwrap(), None);
     assert_eq!(
@@ -678,7 +692,7 @@ fn bulk_statement_speed() {
             p.rows.push(StatementRow {
                 role: "finance_role_210015".into(),
                 kind: "balance_sheet".into(),
-                order: i as i64,
+                order: i64::try_from(i).unwrap(),
                 label: format!("Kalem {i}"),
                 label_class: None,
                 is_abstract: false,
@@ -691,7 +705,7 @@ fn bulk_statement_speed() {
                         } else {
                             "Önceki Dönem".into()
                         }),
-                        value: Some(i as f64 * 1.5),
+                        value: Some(f64::from(u32::try_from(i).unwrap()) * 1.5),
                         text: Some(format!("{i}")),
                     })
                     .collect(),
@@ -705,7 +719,7 @@ fn bulk_statement_speed() {
         ("file", {
             let dir = tempfile::tempdir().unwrap();
             let path = dir.path().join("speed.db");
-            std::mem::forget(dir);
+            let _ = dir.keep();
             Store::open(path).unwrap()
         }),
     ] {
@@ -719,7 +733,7 @@ fn bulk_statement_speed() {
         let secs = start.elapsed().as_secs_f64();
         println!(
             "{name}: {rows} rows in {secs:.3}s = {:.0} rows/s ({:.2} ms/statement)",
-            rows as f64 / secs,
+            f64::from(u32::try_from(rows).unwrap()) / secs,
             secs * 1000.0 / 200.0
         );
     }

@@ -69,7 +69,7 @@ pub fn unwrap_java_bytes(content: &[u8]) -> Result<&[u8], KapError> {
         .ok_or_else(|| unsupported("truncated header"))?;
     let length = i32::from_be_bytes([header[0], header[1], header[2], header[3]]);
     pos += 4;
-    if i64::from(length) != (content.len() - pos) as i64 {
+    if i64::try_from(content.len() - pos).ok() != Some(i64::from(length)) {
         return Err(KapError::new("KAP returned an invalid file length."));
     }
     Ok(&content[pos..])

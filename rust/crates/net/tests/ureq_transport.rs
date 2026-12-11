@@ -23,7 +23,7 @@ impl Seen {
     }
 }
 
-fn read_request(stream: &mut TcpStream) -> Seen {
+fn read_request(stream: &TcpStream) -> Seen {
     let mut reader = BufReader::new(stream.try_clone().unwrap());
     let mut line = String::new();
     reader.read_line(&mut line).unwrap();
@@ -59,7 +59,7 @@ fn serve(responses: Vec<String>) -> (String, mpsc::Receiver<Seen>) {
     thread::spawn(move || {
         for response in responses {
             let (mut stream, _) = listener.accept().unwrap();
-            let seen = read_request(&mut stream);
+            let seen = read_request(&stream);
             tx.send(seen).unwrap();
             stream.write_all(response.as_bytes()).unwrap();
             stream.flush().unwrap();

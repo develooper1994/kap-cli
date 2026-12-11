@@ -60,7 +60,10 @@ struct State {
 }
 
 fn latest_period(today: Date) -> (i32, u32) {
-    let (year, month) = (i32::from(today.year()), today.month() as u32);
+    let (year, month) = (
+        i32::from(today.year()),
+        u32::from(today.month().unsigned_abs()),
+    );
     if month > 3 {
         (year, (month - 1) / 3)
     } else {
@@ -277,7 +280,11 @@ pub fn contract_checks(client: &KapClient, today: Date) -> Vec<Value> {
                 Ok("ok".into())
             })(),
             _ => (|| {
-                let rows = api::ca_calendar(client, i32::from(today.year()), today.month() as u32)?;
+                let rows = api::ca_calendar(
+                    client,
+                    i32::from(today.year()),
+                    u32::from(today.month().unsigned_abs()),
+                )?;
                 let list = rows.as_array().cloned().unwrap_or_default();
                 if list.first().is_some_and(|r| r.get("date").is_none()) {
                     return changed("ca/allCa rows lack date");

@@ -100,9 +100,10 @@ pub(crate) fn inflate(data: &[u8], cap: usize) -> (Vec<u8>, bool) {
         }
         let take = room.min(buf.len());
         let (in_before, out_before) = (decoder.total_in(), decoder.total_out());
-        let consumed = (in_before as usize).min(data.len());
+        let consumed = usize::try_from(in_before).map_or(data.len(), |n| n.min(data.len()));
         let status = decoder.decompress(&data[consumed..], &mut buf[..take], FlushDecompress::None);
-        let produced = (decoder.total_out() - out_before) as usize;
+        let produced =
+            usize::try_from(decoder.total_out() - out_before).map_or(take, |n| n.min(take));
         out.extend_from_slice(&buf[..produced]);
         match status {
             Ok(Status::StreamEnd) | Err(_) => return (out, false),
@@ -451,7 +452,12 @@ pub(crate) fn stream_text(data: &[u8], budget: usize) -> String {
                 if digits.len() % 2 == 1 {
                     digits.push(b'0');
                 }
-                let hex = |b: u8| (b as char).to_digit(16).unwrap_or(0) as u8;
+                let hex = |b: u8| {
+                    (b as char)
+                        .to_digit(16)
+                        .and_then(|d| u8::try_from(d).ok())
+                        .unwrap_or(0)
+                };
                 let bytes: Vec<u8> = digits
                     .as_chunks::<2>()
                     .0

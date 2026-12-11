@@ -173,7 +173,7 @@ pub fn status(store: &Store, path: &Path) -> Result<Value> {
     let size = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
     Ok(json!({
         "database": std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf()),
-        "size_mb": (size as f64 / 1048576.0 * 10.0).round() / 10.0,
+        "size_mb": megabytes(size),
         "counts": counts,
         "state": state,
         "market_archives_loaded": archives,
@@ -263,7 +263,7 @@ pub fn financials(
     let row = names::company(store, name)?;
     let oid = s(&row, "mkk_member_oid");
     let mut sql = String::from("SELECT * FROM v_latest_statements WHERE mkk_member_oid = ?");
-    let mut params: Vec<Box<dyn ToSql>> = vec![Box::new(oid.clone())];
+    let mut params: Vec<Box<dyn ToSql>> = vec![Box::new(oid)];
     if let Some(y) = year {
         sql += " AND year = ?";
         params.push(Box::new(*names::years(y, None)?.last().context("no year")?));
@@ -559,7 +559,7 @@ pub fn latest_live(client: &KapClient, store: Option<&Store>, limit: usize) -> R
                 "time".into(),
                 time.as_str()
                     .and_then(|t| kapetl_parse::kap_datetime(Some(t)))
-                    .map_or(time.clone(), Value::from),
+                    .map_or(time, Value::from),
             );
             out.insert("code".into(), pick(b, &["stockCode", "stockCodes"]));
             out.insert(
@@ -580,4 +580,13 @@ pub fn latest_live(client: &KapClient, store: Option<&Store>, limit: usize) -> R
             out
         })
         .collect())
+}
+
+/// Size in MB with one decimal, for display.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "a display value; f64 is exact below 2^53 bytes"
+)]
+fn megabytes(bytes: u64) -> f64 {
+    (bytes as f64 / 1_048_576.0 * 10.0).round() / 10.0
 }

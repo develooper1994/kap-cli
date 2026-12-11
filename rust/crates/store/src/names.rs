@@ -503,27 +503,39 @@ pub fn periods(text: &str) -> Result<Vec<i64>> {
 static SIMPLE_YEARS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[\d,\s-]+$").unwrap());
 static LAST_N: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:son|last)(\d+)$").unwrap());
 
+/// Largest year [`years`] accepts (the last year of a calendar date).
+pub const MAX_YEAR: i64 = 9999;
+
 /// `"2025"`, `"2021-2025"`, `"son 3"` / `"last3"` to a list of years (`today` defaults to now).
 pub fn years(text: &str, today: Option<jiff::civil::Date>) -> Result<Vec<i64>> {
     let mut text = text.trim().to_string();
-    let current = today
-        .unwrap_or_else(|| jiff::ZonedDateTime::now().date())
-        .year() as i64;
+    let current = i64::from(
+        today
+            .unwrap_or_else(|| jiff::ZonedDateTime::now().date())
+            .year(),
+    );
     if !SIMPLE_YEARS.is_match(&text) {
         text = fold(&text).replace(' ', "");
     }
     if let Some(m) = LAST_N.captures(&text) {
         let n: i64 = m[1]
             .parse()
-            .map_err(|_| NameError::Message(format!("Bad year count in '{text}'.")))?;
+            .ok()
+            .filter(|n| (1..=current).contains(n))
+            .ok_or_else(|| NameError::Message(format!("Bad year count in '{text}'.")))?;
         return Ok(((current - n + 1)..=current).collect());
     }
+    // Years outside 1..=9999 are not dates; checking before a range is expanded also keeps
+    // "1-99999999999" from building a list of billions of years.
     let parse = |s: &str| -> Result<i64> {
-        s.parse().map_err(|_| {
-            NameError::Message(format!(
-                "Bad year '{s}'. Give a year such as 2025, 2021-2025 or 'son 3'."
-            ))
-        })
+        s.parse()
+            .ok()
+            .filter(|y| (1..=MAX_YEAR).contains(y))
+            .ok_or_else(|| {
+                NameError::Message(format!(
+                    "Bad year '{s}'. Give a year such as 2025, 2021-2025 or 'son 3'."
+                ))
+            })
     };
     let mut result = Vec::new();
     for part in text.replace(' ', "").split(',') {

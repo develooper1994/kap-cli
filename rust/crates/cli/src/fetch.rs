@@ -99,8 +99,8 @@ pub fn company_statements(
         })
         .collect();
     let path: PathBuf = dir.join(format!("{safe}_{year}_{period}.zip"));
-    let bytes =
-        api::financial_report_archive(client, member_oid, year as i32, period as u32, &path)?;
+    let (y, p) = crate::pipeline::kap_period(year, period)?;
+    let bytes = api::financial_report_archive(client, member_oid, y, p, &path)?;
     Ok(saved(
         "statements",
         format!("{label} {year}/{period}"),
@@ -111,11 +111,12 @@ pub fn company_statements(
 
 /// All companies' statements for one period (tens of MB).
 pub fn market_statements(client: &KapClient, year: i64, period: i64, dir: &Path) -> Result<Row> {
-    if !api::financial_period_exists(client, year as i32, period as u32)? {
+    let (y, p) = crate::pipeline::kap_period(year, period)?;
+    if !api::financial_period_exists(client, y, p)? {
         bail!("KAP has no market archive for {year}/{period}.");
     }
     std::fs::create_dir_all(dir)?;
     let path = dir.join(format!("kap_statements_{year}_{period}.zip"));
-    let bytes = api::financial_period_archive(client, year as i32, period as u32, &path)?;
+    let bytes = api::financial_period_archive(client, y, p, &path)?;
     Ok(saved("market", format!("{year}/{period}"), &path, bytes))
 }

@@ -37,7 +37,29 @@ pub fn parse_date(text: &str) -> Result<Date> {
 }
 
 fn period_end(year: i64, period: i64) -> Date {
-    api::period_end(year as i32, period as u32).unwrap_or(Date::MAX)
+    kap_period(year, period)
+        .ok()
+        .and_then(|(y, p)| api::period_end(y, p))
+        .unwrap_or(Date::MAX)
+}
+
+/// A row or request count as stored in `etl_runs` (saturates; no real count comes near).
+fn count<N: TryInto<i64>>(n: N) -> i64 {
+    n.try_into().unwrap_or(i64::MAX)
+}
+
+/// A year and period as KAP's API takes them. `names::years` and `names::periods` keep both
+/// in range, so this fails only for values that did not come through them.
+pub fn kap_period(year: i64, period: i64) -> Result<(i32, u32)> {
+    Ok((kap_year(year)?, kap_period_number(period)?))
+}
+
+fn kap_year(year: i64) -> Result<i32> {
+    i32::try_from(year).with_context(|| format!("year {year} is out of range"))
+}
+
+fn kap_period_number(period: i64) -> Result<u32> {
+    u32::try_from(period).with_context(|| format!("period {period} is out of range"))
 }
 
 /// True when `error` (anywhere in the chain) is a KAP block (403/429 or a challenge page).
@@ -158,7 +180,7 @@ impl<'a> Pipeline<'a> {
     }
 
     fn requests(&self) -> i64 {
-        self.client.map_or(0, |c| c.requests() as i64)
+        self.client.map_or(0, |c| count(c.requests()))
     }
 
     /// Run a job and record it in `etl_runs`.
@@ -255,7 +277,7 @@ impl<'a> Pipeline<'a> {
         self.store.link_statements()?;
         self.store.set_state("reference.loaded_on", self.today)?;
         self.log(format!("reference: {total} rows"));
-        Ok(total as i64)
+        Ok(count(total))
     }
 
     pub fn reference_if_stale(&self) -> Result<i64> {
@@ -329,7 +351,7 @@ impl<'a> Pipeline<'a> {
                 _ => break,
             }
         }
-        Ok(total as i64)
+        Ok(count(total))
     }
 
     /// Disclosure metadata. Without `start` it continues from the watermark (or the last
@@ -623,7 +645,8 @@ impl<'a> Pipeline<'a> {
     ) -> Result<i64> {
         self.run("statements_bulk", || {
             let client = self.client()?;
-            if !api::financial_period_exists(client, year as i32, period as u32)? {
+            let (y, p) = kap_period(year, period)?;
+            if !api::financial_period_exists(client, y, p)? {
                 self.log(format!("statements: no archive for {year}/{period}"));
                 return Ok(0);
             }
@@ -631,8 +654,7 @@ impl<'a> Pipeline<'a> {
                 .prefix(&format!("kap_{year}_{period}_"))
                 .suffix(".zip")
                 .tempfile()?;
-            let size =
-                api::financial_period_archive(client, year as i32, period as u32, file.path())?;
+            let size = api::financial_period_archive(client, y, p, file.path())?;
             self.log(format!(
                 "statements: downloaded {year}/{period} ({} KB)",
                 size / 1024
@@ -677,12 +699,13 @@ impl<'a> Pipeline<'a> {
         force: bool,
     ) -> Result<i64> {
         let client = self.client()?;
+        let (y, p) = kap_period(year, period)?;
         client.pause(COMPANY_ARCHIVE_PAUSE);
         let file = tempfile::Builder::new()
             .prefix("kap_company_")
             .suffix(".zip")
             .tempfile()?;
-        api::financial_report_archive(client, member_oid, year as i32, period as u32, file.path())?;
+        api::financial_report_archive(client, member_oid, y, p, file.path())?;
         match self.load_statement_archive(
             file.path(),
             &format!("company:{member_oid}"),
@@ -713,7 +736,7 @@ impl<'a> Pipeline<'a> {
                      GROUP BY d.mkk_member_oid, d.year, d.period \
                      ORDER BY MAX(d.publish_time) DESC LIMIT ?",
                 )?;
-                let it = stmt.query_map([limit as i64], |r| {
+                let it = stmt.query_map([count(limit)], |r| {
                     let year: Value = match r.get_ref(1)? {
                         rusqlite::types::ValueRef::Integer(n) => json!(n),
                         rusqlite::types::ValueRef::Text(t) => json!(String::from_utf8_lossy(t)),
@@ -804,8 +827,14 @@ impl<'a> Pipeline<'a> {
                 })
                 .collect();
             let titles: HashMap<String, String> = pairs.iter().map(|(o, t)| (t.clone(), o.clone())).collect();
-            let years32: Vec<i32> = years.iter().map(|y| *y as i32).collect();
-            let periods32: Vec<u32> = periods.iter().map(|p| *p as u32).collect();
+            let years32 = years
+                .iter()
+                .map(|&y| kap_year(y))
+                .collect::<Result<Vec<i32>>>()?;
+            let periods32 = periods
+                .iter()
+                .map(|&p| kap_period_number(p))
+                .collect::<Result<Vec<u32>>>()?;
             let mut total = 0i64;
             let batch = batch.max(1);
             for (n, group) in pairs.chunks(batch).enumerate() {
@@ -814,7 +843,7 @@ impl<'a> Pipeline<'a> {
                     let content = api::statement_item_export(
                         client, &refs, &years32, &periods32, &str_list(ids), sector, "IGS")?;
                     let records = parse_item_export(&content, Some(&labels))?;
-                    total += self.store.upsert_item_values(&records, sector, &titles)? as i64;
+                    total += count(self.store.upsert_item_values(&records, sector, &titles)?);
                 }
                 self.log(format!("items: {}/{} companies", (n * batch + group.len()), pairs.len()));
             }
@@ -858,7 +887,7 @@ impl<'a> Pipeline<'a> {
                 total += self.store.upsert_expected(&rows, "fund")?;
             }
             self.log(format!("expected {start}..{end}: {total}"));
-            Ok(total as i64)
+            Ok(count(total))
         })
     }
 
@@ -868,7 +897,7 @@ impl<'a> Pipeline<'a> {
             let first = self.today.first_of_month();
             let next = first + 1.month();
             [first, next]
-                .map(|d| (i32::from(d.year()), d.month() as u32))
+                .map(|d| (i32::from(d.year()), u32::from(d.month().unsigned_abs())))
                 .to_vec()
         });
         self.run("ca", || {
@@ -880,7 +909,7 @@ impl<'a> Pipeline<'a> {
                     .upsert_ca(&rows_of(api::ca_calendar(client, *year, *month)?))?;
             }
             self.log(format!("ca: {total} events"));
-            Ok(total as i64)
+            Ok(count(total))
         })
     }
 
@@ -888,7 +917,10 @@ impl<'a> Pipeline<'a> {
 
     /// Create or extend an offline database. Safe to stop and run again: finished market
     /// archives and covered disclosure dates are skipped.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "mirrors the command's options one to one"
+    )]
     pub fn build(
         &self,
         since: Date,

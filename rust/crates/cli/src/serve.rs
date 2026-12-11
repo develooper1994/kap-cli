@@ -65,6 +65,14 @@ fn num(params: &HashMap<String, String>, key: &str, default: i64) -> i64 {
         .unwrap_or(default)
 }
 
+/// `limit` parameter; a missing, negative or malformed value gives the default.
+fn limit(params: &HashMap<String, String>, default: usize) -> usize {
+    params
+        .get("limit")
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(default)
+}
+
 fn route(
     store: &Store,
     db: &Path,
@@ -93,7 +101,7 @@ fn route(
         "/v1/capabilities" => Ok(crate::CAPABILITIES.to_json()),
         "/status" => read::status(store, db).map_err(fail),
         "/sources" => read::sources(store).map(|r| json!(r)).map_err(fail),
-        "/find" => read::find(store, need("q")?, num(p, "limit", 20) as usize)
+        "/find" => read::find(store, need("q")?, limit(p, 20))
             .map(|r| json!(r))
             .map_err(fail),
         "/company" => read::company_summary(store, need("name")?)
@@ -129,7 +137,7 @@ fn route(
             .map(|r| json!(r))
             .map_err(fail),
         "/latest" => match client {
-            Some(c) => read::latest_live(c, None, num(p, "limit", 50) as usize)
+            Some(c) => read::latest_live(c, None, limit(p, 50))
                 .map(|r| json!(r))
                 .map_err(fail),
             None => Err((

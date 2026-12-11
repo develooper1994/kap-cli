@@ -90,7 +90,7 @@ const FORMATS: [&[P]; 8] = [
 fn two(s: &[u8], pos: usize) -> Option<u32> {
     match (s.get(pos), s.get(pos + 1)) {
         (Some(a), Some(b)) if a.is_ascii_digit() && b.is_ascii_digit() => {
-            Some(((a - b'0') * 10 + (b - b'0')) as u32)
+            Some(u32::from((a - b'0') * 10 + (b - b'0')))
         }
         _ => None,
     }
@@ -111,7 +111,7 @@ fn num_field(
         } else {
             s.get(pos)
                 .filter(|b| b.is_ascii_digit())
-                .map(|b| (b - b'0') as u32)
+                .map(|b| u32::from(b - b'0'))
         };
         if let Some(v) = value {
             if v >= lo && v <= hi {
@@ -150,7 +150,7 @@ fn match_fmt(pat: &[P], s: &[u8], pos: usize, out: &mut [u32; 6]) -> Option<usiz
         }
         Year => {
             if (0..4).all(|i| s.get(pos + i).is_some_and(|b| b.is_ascii_digit())) {
-                out[0] = (0..4).fold(0, |a, i| a * 10 + (s[pos + i] - b'0') as u32);
+                out[0] = (0..4).fold(0, |a, i| a * 10 + u32::from(s[pos + i] - b'0'));
                 match_fmt(tail, s, pos + 4, out)
             } else {
                 None
@@ -165,7 +165,7 @@ fn match_fmt(pat: &[P], s: &[u8], pos: usize, out: &mut [u32; 6]) -> Option<usiz
             if s.get(pos) == Some(&b' ')
                 && s.get(pos + 1).is_some_and(|b| (b'1'..=b'9').contains(b))
             {
-                out[2] = (s[pos + 1] - b'0') as u32;
+                out[2] = u32::from(s[pos + 1] - b'0');
                 return match_fmt(tail, s, pos + 2, out);
             }
             None

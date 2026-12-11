@@ -43,6 +43,18 @@ jobs:
         env:
           RUSTDOCFLAGS: -D warnings
 
+  shear:
+    name: unused dependencies
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-shear
+      - run: cargo shear
+      - run: cargo shear
+        working-directory: rust/fuzz
+
   test:
     name: test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
