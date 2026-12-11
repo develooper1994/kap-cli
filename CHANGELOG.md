@@ -12,6 +12,10 @@ Bu dosya [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) biçimini, 
 - `update disclosures` ve `backfill disclosures`: yalnızca şirket bildirim başlıklarını yükler ve JSON sonuç makbuzu üretir.
 - Sürümlü yerel durum, başarıyla tamamlanan son kapsamlı bildirim yükleme girişiminin sonucunu ve UTC zamanını gösterir.
 
+### Değişti
+
+- Finansal tablo arşivi yüklemesi (`statements --archive`, Python’da `load_archive`) yaklaşık %45 daha hızlı: tablo başına savepoint yerine parça başına tek savepoint, WAL denetim noktası yükleme sonunda, boş ya da küçük bir veritabanına büyük yüklemede `statement_lines_label` dizini sonda tek seferde kurulur, `kapetl` ikilisi mimalloc ayırıcısını kullanır. Ölçümler PROFILING.md’de. Bir parçada hata olursa artık tek tablo değil o parçanın tamamı geri alınır; önceki parçalar kayıtlı kalır.
+
 ### Düzeltildi
 
 - `--year` artık 1–9999 dışındaki yılları ve `son 0` gibi boş aralıkları reddeder; önceden çok büyük bir yıl 32 bite sığdırılırken bozuluyor, `1-99999999999` gibi bir aralık milyarlarca elemanlı liste kurmaya çalışıyordu.
