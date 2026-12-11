@@ -4,6 +4,11 @@ Bu dosya [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) biçimini, 
 
 ## [Unreleased]
 
+### Değişti
+
+- Sürümler otomatik: sürüm numarası etiketsiz bir commit `main`’e gelince `release.yml` derler, etiketi ve GitHub sürümünü oluşturur, ayarlıysa PyPI ve crates.io’ya yayımlar. Elle etiket göndermek de çalışmaya devam eder.
+- README’de OpenSSF Scorecard ve ön sürümleri de gösteren sürüm rozetleri; haftalık Scorecard taraması (`scorecard.yml`).
+
 ## [1.0.0-rc.1] - 2026-12-11
 
 1.0 için ilk ön sürüm. README’nin “Kararlılık” bölümündeki söz 1.0.0 ile başlar; bu ön sürümde bulunan kırıcı bir sorun düzeltilip `rc.2` çıkarılır. Plandaki ayrı bir v0.4.0 yayımlanmadı; Aşama 2’nin işleri bu sürümde.
