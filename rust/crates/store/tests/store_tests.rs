@@ -260,6 +260,24 @@ fn bulk_load_rebuilds_the_label_index_only_for_a_large_load() {
 }
 
 #[test]
+fn bulk_load_restores_after_a_panic() {
+    let store = Store::open_in_memory().unwrap();
+    let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _ = store.bulk_load(10, || -> anyhow::Result<()> {
+            assert!(!has_label_index(&store));
+            panic!("a parser panicked");
+        });
+    }));
+    assert!(panicked.is_err());
+    assert!(has_label_index(&store));
+    let auto: i64 = store
+        .conn()
+        .query_row("PRAGMA wal_autocheckpoint", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(auto, 1000);
+}
+
+#[test]
 fn statement_links_member_by_code() {
     let store = Store::open_in_memory().unwrap();
     store

@@ -72,7 +72,9 @@ ruleset() { # name branch merge-method
 
 apply() { # name branch merge-method
   local id
-  id=$(gh api "repos/$repo/rulesets" --jq ".[] | select(.name == \"$1\") | .id")
+  # this repository's own rulesets only (not an organisation's), all pages
+  id=$(gh api --paginate "repos/$repo/rulesets?includes_parents=false&per_page=100" \
+    --jq ".[] | select(.name == \"$1\" and .source_type == \"Repository\") | .id" | head -n 1)
   if [ -n "$id" ]; then
     ruleset "$@" | gh api -X PUT "repos/$repo/rulesets/$id" --input - --jq '"updated ruleset " + .name'
   else
@@ -81,7 +83,11 @@ apply() { # name branch merge-method
 }
 
 gh api "repos/$repo/branches/dev" --jq '"dev at " + .commit.sha' >/dev/null
-gh api -X PATCH "repos/$repo" -f default_branch=dev -F allow_squash_merge=true -F allow_merge_commit=true \
-  -F delete_branch_on_merge=false --jq '"default branch: " + .default_branch'
+gh api -X PATCH "repos/$repo" -F allow_squash_merge=true -F allow_merge_commit=true \
+  -F delete_branch_on_merge=false --jq '"merge methods: squash and merge commits"'
+# Sent on its own: sent together with the settings above, GitHub once kept the old value.
+default=$(gh api -X PATCH "repos/$repo" -f default_branch=dev --jq .default_branch)
+[ "$default" = dev ] || { echo "error: default branch is still $default" >&2; exit 1; }
+echo "default branch: $default"
 apply dev dev squash
 apply main main merge

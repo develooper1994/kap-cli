@@ -44,6 +44,40 @@ pub struct StatementToStore<'a> {
     pub parsed: &'a ParsedStatement,
 }
 
+/// Undoes what [`Store::bulk_load`] changed: checkpoint setting first, then the label index.
+/// `restore` reports errors; dropping an armed guard (a panic in the load) restores quietly.
+struct BulkLoadGuard<'a> {
+    store: &'a Store,
+    autocheckpoint: i64,
+    rebuild_label_index: bool,
+    armed: bool,
+}
+
+impl BulkLoadGuard<'_> {
+    fn restore(&self) -> Result<()> {
+        let conn = &self.store.conn;
+        let checkpoint = conn.pragma_update(None, "wal_autocheckpoint", self.autocheckpoint);
+        if self.rebuild_label_index {
+            self.store.commit()?;
+            conn.execute_batch(
+                "CREATE INDEX IF NOT EXISTS statement_lines_label ON statement_lines(label)",
+            )?;
+        }
+        checkpoint?;
+        Ok(())
+    }
+}
+
+impl Drop for BulkLoadGuard<'_> {
+    fn drop(&mut self) {
+        if self.armed {
+            // best effort while unwinding: there is no caller left to report an error to
+            let _ = self.store.conn.execute_batch("ROLLBACK");
+            let _ = self.restore();
+        }
+    }
+}
+
 /// Version of the database schema, kept in `PRAGMA user_version`.
 ///
 /// Raise it whenever [`SCHEMA`] changes a table (not only a view), add the step that brings a
@@ -319,38 +353,38 @@ impl Store {
     /// labels arrive in no order, so keeping the index up to date costs a random B-tree
     /// insert per line, while building it once sorts them. A smaller load into a large
     /// database keeps the index, since rebuilding it would cost more than the inserts.
-    /// The index is built again even when `f` fails, and opening a store creates it if a
-    /// crash left it missing, so queries never stay without it.
+    /// The index is built again and the checkpoint setting restored even when `f` fails or
+    /// panics, and opening a store creates the index if a crash left it missing, so queries
+    /// never stay without it. Another process that opens the database during the load also
+    /// creates it again (the schema runs on every open), which only costs speed.
     pub fn bulk_load<T>(&self, incoming: usize, f: impl FnOnce() -> Result<T>) -> Result<T> {
         let stored: i64 = self.conn.query_row(
             "SELECT COALESCE(MAX(statement_id), 0) FROM statements",
             [],
             |r| r.get(0),
         )?;
-        let rebuild_label_index = i64::try_from(incoming).unwrap_or(i64::MAX) >= stored;
+        let autocheckpoint: i64 = self
+            .conn
+            .query_row("PRAGMA wal_autocheckpoint", [], |r| r.get(0))?;
+        let mut guard = BulkLoadGuard {
+            store: self,
+            autocheckpoint,
+            rebuild_label_index: i64::try_from(incoming).unwrap_or(i64::MAX) >= stored,
+            armed: true,
+        };
         self.conn.pragma_update(None, "wal_autocheckpoint", 0)?;
-        if rebuild_label_index {
+        if guard.rebuild_label_index {
             self.conn
                 .execute_batch("DROP INDEX IF EXISTS statement_lines_label")?;
         }
         let result = f();
-        let restored = self.restore_after_bulk_load(rebuild_label_index);
+        guard.armed = false;
+        let restored = guard.restore();
         let value = result?;
         restored?;
         self.conn
             .query_row("PRAGMA wal_checkpoint(PASSIVE)", [], |_| Ok(()))?;
         Ok(value)
-    }
-
-    fn restore_after_bulk_load(&self, rebuild_label_index: bool) -> Result<()> {
-        if rebuild_label_index {
-            self.commit()?;
-            self.conn.execute_batch(
-                "CREATE INDEX IF NOT EXISTS statement_lines_label ON statement_lines(label)",
-            )?;
-        }
-        self.conn.pragma_update(None, "wal_autocheckpoint", 1000)?;
-        Ok(())
     }
 
     /// Run `f` atomically in a savepoint (nests inside an outer transaction).
