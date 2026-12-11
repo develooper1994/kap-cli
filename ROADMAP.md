@@ -61,7 +61,7 @@ Amaç: dondurmadan önce, sonradan değiştirmesi pahalı olan her şeye bir kez
 
 Amaç: 1.0 kullanıcısının beklediği işletim güvenini sağlamak. Bu aşamada kırıcı değişiklik yapılmaz; yapılması gerekirse Aşama 1’e dönülür.
 
-- `site-watch` en az dört hafta çalışmış, açtığı her issue kapanmış (site değişikliği bir yama sürümüyle karşılanmış) olmalı. (S izler, C düzeltir.)
+- `site-watch` en az dört hafta çalışmış, açtığı her issue kapanmış (site değişikliği bir yama sürümüyle karşılanmış) olmalı. (S izler, C düzeltir.) — 7 Aralık 2026’dan beri günlük çalışıyor; en erken 4 Ocak 2027’de tamamlanır.
 - Sıfırdan kurulum testi: boş veritabanına `kapetl build` (varsayılan aralık) bir kez baştan sona; süre, istek sayısı ve veritabanı boyutu PROFILING.md’ye. KAP’a yük bindirmemek için tek seferlik ve `--interval 1` ile. (C, sizin onayınızla.)
 - 0.1 Python sürümüyle ve 0.2 ile oluşturulmuş gerçek bir veritabanının açılıp taşındığının denenmesi. (C) — Testlerle tamam (`migrates_old_database`, `database_from_0_2_keeps_its_data`); kullanıcının elindeki gerçek bir veritabanıyla bir kez denenmesi önerilir.
 - İngilizce kısa README (PyPI ve crates.io sayfaları için): ne yapar, kurulum, üç örnek, Türkçe README’ye bağlantı. (C)

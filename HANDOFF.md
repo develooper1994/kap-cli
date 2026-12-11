@@ -15,15 +15,31 @@ Kullanıcı “v1.0.0 olması için ne gerekiyorsa tamamla” dedi. Plan ve duru
 - Ortamın vekil sunucusu etiket gönderimini ve dal silmeyi engelliyor (403): etiketleri kullanıcı gönderir, komutu ona yaz.
 - Uzak dalda eski, squash ile birleşmiş commit’ler kalabilir; push reddedilirse `git fetch origin claude/ecstatic-cray-g8t829 && git merge --no-edit -X ours FETCH_HEAD` (içerik zaten main’de), force-push yok.
 
-## Durum (bu dosyanın son güncellemesi itibarıyla)
+## Durum (11 Aralık 2026 itibarıyla)
 
-Main’de olanlar: v0.2.0 etiketi ve GitHub sürümü; şema sürümü (`SCHEMA_VERSION = 1`, `PRAGMA user_version`); CLI / şema / Python API anlık görüntü testleri; `site-watch`; Aşama 1 bulgularının çoğu (ROADMAP’teki tablo).
+Yayımlananlar: v0.2.0 ve v0.3.0 etiketli, GitHub sürümleri ikili ve wheel’leriyle tam. `scripts/version.sh check` main’de 0.3.0 için tutarlı. Şema 0.3.0’dan beri değişmedi (`SCHEMA_VERSION = 1`).
 
-Main’de ayrıca: v0.3.0 (PR #22, birleşti; etiketi kullanıcı gönderecek).
+Main’de, 0.3.0’dan sonra (CHANGELOG’da “Unreleased”):
 
-Bu dalda (PR “--refresh”): okuma komutlarına `--refresh` ve Python’da `refresh=False`; `Pipeline::refresh(Refresh)` `update`’in ilgili parçasını çalıştırır. Testler, anlık görüntüler, README, CHANGELOG güncel. Kalan: PR’ın CI’ı yeşilse birleştirmek.
+- #23 `--refresh`: okuma komutları önce ilgili veriyi KAP’tan artımlı çeker; Python’da `refresh=False`; `Pipeline::refresh(Refresh)`.
+- #24 `kapetl query disclosures` ve `serve --local` altında `GET /v1/datasets/disclosures` (salt okunur yerel bildirim sözleşmesi).
+- #25 `status --local` ve `GET /v1/status`: arşivi değiştirmeden durum.
+- #26, #29 `update`/`backfill disclosures` makbuzları; son başarılı yüklemenin kaydı.
+- #27, #28 [API-USAGE.md](API-USAGE.md) ve [docs/openapi.yml](docs/openapi.yml).
+- #30 kurulu wheel için çevrimdışı duman testi.
 
-Sonraki aşamalar (ROADMAP): Aşama 2’de kalan, zamana ve kullanıcıya bağlı işler: `site-watch`’ın 4 hafta izlenmesi, kullanıcı onayıyla bir kez sıfırdan `kapetl build` ölçümü, PyPI/crates.io ayarları (kullanıcı). Sonra `1.0.0-rc.1`, iki hafta, `1.0.0`.
+Main’in son commit’inde CI tamamen yeşil. `site-watch` 7 Aralık’tan beri her gün başarılı çalışıyor, açık issue yok.
+
+**Kararlı etiketler beklemede.** Kullanıcının hesabından PR #23’e yazılan koordinasyon notu: TEFAS/KAP ortak veri erişimi tasarımı tefas-cli issue #22’de; ortak sözleşme ve KAP’ın sürüm kapıları karşılanana kadar kararlı etiketleme (v0.4.0, 1.0) beklemede. Kullanıcı açıkça istemedikçe sürüm artırma ya da etiket hazırlığı yapma. `--refresh` bu depoda kalır; ayrı, yalnızca çevrimdışı sorgu katmanı onu tekrarlamaz.
+
+Kalanlar (ROADMAP Aşama 2–3):
+
+- `site-watch`’ın en az 4 hafta izlenmesi (başlangıç 7 Aralık 2026; en erken 4 Ocak 2027).
+- PyPI ve crates.io ayarları (kullanıcı); ikisi de henüz 404.
+- Kullanıcı onayıyla bir kez sıfırdan `kapetl build` ölçümü (`--interval 1`), sonuçları PROFILING.md’ye.
+- Etiket beklemesi kalkınca: v0.4.0, sonra `1.0.0-rc.1`, iki hafta, `1.0.0`.
+
+Bu dal her PR’dan önce main ile birleştirilmeli (`git merge origin/main`); main’de başka PR’lar birleşiyor ve eski dal içeriği onları geri alabilir. PR açmadan önce `git diff --stat origin/main` yalnızca bu işin dosyalarını göstermeli.
 
 ## Yerel denetimler
 
