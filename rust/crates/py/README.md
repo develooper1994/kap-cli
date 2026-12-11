@@ -1,5 +1,8 @@
 # kapetl
 
+[![Release](https://img.shields.io/github/v/release/develooper1994/kap-cli?include_prereleases&sort=semver)](https://github.com/develooper1994/kap-cli/releases)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/develooper1994/kap-cli/badge)](https://scorecard.dev/viewer/?uri=github.com/develooper1994/kap-cli)
+
 Browserless ETL for public data from KAP ([kap.org.tr](https://www.kap.org.tr)), Turkey's Public Disclosure Platform, into one offline SQLite file. Companies, funds, indices, sectors, financial statements, disclosures and their attachments, expected filings and corporate actions. No browser, cookies or API key. The core is Rust: a single binary for servers, CI and scheduled jobs, also usable from Python.
 
 Companies, indices, periods and statement items are given by code or name (`ASELS`, `aselsan`, `"BIST 30"`, `yıllık`); KAP's internal ids are never needed.

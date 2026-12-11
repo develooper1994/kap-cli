@@ -7,10 +7,12 @@
 <p align="center">
   <a href="https://github.com/develooper1994/kap-cli/actions/workflows/ci.yml"><img alt="CI durumu" src="https://github.com/develooper1994/kap-cli/actions/workflows/ci.yml/badge.svg?branch=main"></a>
   <a href="https://github.com/develooper1994/kap-cli/actions/workflows/release.yml"><img alt="Paketleme durumu" src="https://github.com/develooper1994/kap-cli/actions/workflows/release.yml/badge.svg"></a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/develooper1994/kap-cli"><img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/develooper1994/kap-cli/badge"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/develooper1994/kap-cli/releases"><img alt="GitHub sürümü" src="https://img.shields.io/github/v/release/develooper1994/kap-cli?sort=semver&amp;label=s%C3%BCr%C3%BCm"></a>
+  <a href="https://github.com/develooper1994/kap-cli/releases/latest"><img alt="Son kararlı sürüm" src="https://img.shields.io/github/v/release/develooper1994/kap-cli?sort=semver&amp;label=s%C3%BCr%C3%BCm"></a>
+  <a href="https://github.com/develooper1994/kap-cli/releases"><img alt="Son ön sürüm" src="https://img.shields.io/github/v/release/develooper1994/kap-cli?include_prereleases&amp;sort=semver&amp;label=%C3%B6n%20s%C3%BCr%C3%BCm"></a>
   <a href="LICENSE"><img alt="Lisans: MIT" src="https://img.shields.io/badge/lisans-MIT-blue"></a>
   <a href="#kurulum"><img alt="Paketler: Linux, Windows ve macOS" src="https://img.shields.io/badge/platformlar-Linux%20%7C%20Windows%20%7C%20macOS-lightgrey"></a>
 </p>
@@ -232,6 +234,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 - CI ([ci.yml](.github/workflows/ci.yml)): biçim, clippy, rustdoc, üç işletim sisteminde testler, MSRV 1.89, Python paketi testleri, `cargo-deny` (güvenlik bildirimleri, lisanslar, kaynaklar), `cargo-shear` (kullanılmayan bağımlılıklar), AddressSanitizer, Miri, altı hedefli fuzzing ([rust/fuzz](rust/fuzz)) ve kapsam ölçümü.
 - Clippy, varsayılanların üstüne hata yakalayan kurallar da uygular (`rust/Cargo.toml`, `[workspace.lints]`): değeri kesebilen, işaretini ya da hassasiyetini kaybettirebilen sayı dönüşümleri, ondalıklı sayı eşitliği, unutulmuş `dbg!`/`todo!`; `unsafe` kod yasak. Gerekçeli istisna kodda `#[expect(lint, reason = "...")]` ile yazılır.
 - Haftalık mutasyon testi ([mutants.yml](.github/workflows/mutants.yml), `cargo-mutants`): kodu küçük değişikliklerle bozup testlerin fark edip etmediğine bakar; fark edilmeyenler test eksiklerini gösterir. Yalnızca rapordur (iş özeti ve yapıt), derlemeyi kırmızıya çevirmez. Yerelde: `cargo install cargo-mutants && cargo mutants -p kapetl-parse`.
+- OpenSSF Scorecard ([scorecard.yml](.github/workflows/scorecard.yml)): haftalık ve `dev`’e her push’ta deponun tedarik zinciri uygulamalarını (sabitlenmiş eylemler, belirteç izinleri, dal koruması, fuzzing …) puanlar; sonuç README rozetinde ve GitHub’da Security → Code scanning altında.
 - Dallar: geliştirme `dev` dalında toplanır; özellik dalları ondan açılır ve PR ile `dev`’e squash ile birleşir. `main` yalnızca yayımlanan durumu taşır: sürüm zamanı `dev` → `main` PR’ı **merge commit** ile (squash değil, yoksa iki dalın geçmişi ayrışır) birleştirilir ve etiket `main`’den atılır. Acil yama `main`’e gider ve hemen `dev`’e geri birleştirilir. CI her PR’da ve iki dala her push’ta çalışır. Bu düzenin depo ayarlarını (varsayılan dal `dev`, iki dal için PR ve yeşil CI zorunluluğu, `dev`’de yalnızca squash, `main`’de yalnızca merge commit) bir yönetici [scripts/github-settings.sh](scripts/github-settings.sh) ile bir kez uygular.
 - Sürüm ([release.yml](.github/workflows/release.yml)): `v*` etiketi beş hedef için ikili, Python wheel’leri ve sdist üretip GitHub sürümüne ekler; ayrıntılar aşağıdaki “Sürümleme” bölümünde.
 - Performans ölçümleri ve öğrenilenler: [PROFILING.md](PROFILING.md). Fikirler ve yol haritası: [IDEAS.md](IDEAS.md).
