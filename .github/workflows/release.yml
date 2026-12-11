@@ -131,7 +131,16 @@ jobs:
               version = subprocess.check_output([
                   python, "-c", "from importlib.metadata import version; print(version('kapetl'))"
               ], text=True).strip()
-              assert subprocess.check_output([kapetl, "--version"], text=True).strip() == f"kapetl {version}"
+              # The binary prints the SemVer version (1.0.0-rc.1), the wheel carries its
+              # PEP 440 form (1.0.0rc1); compare them the way maturin converts one to the other.
+              cli_version = subprocess.check_output([kapetl, "--version"], text=True).strip()
+              assert cli_version.startswith("kapetl "), cli_version
+              semver = cli_version.removeprefix("kapetl ")
+              core, _, pre = semver.partition("-")
+              if pre:
+                  label, _, number = pre.partition(".")
+                  core += {"alpha": "a", "beta": "b"}.get(label, label) + number
+              assert core == version, (semver, version)
               db = root / "smoke.sqlite"
               cli = [kapetl, "--db", str(db)]
               subprocess.run(cli + ["init"], check=True)

@@ -57,7 +57,7 @@ Amaç: dondurmadan önce, sonradan değiştirmesi pahalı olan her şeye bir kez
 
 **Çıkış:** dört kapsam kararı README’de; gözden geçirme bulgularının hepsi ya düzeltilmiş ya da “olduğu gibi kalıyor” diye kayda geçmiş; kapsamdaki her arayüzün anlık görüntü testi var; v0.3.0 yayımlandı.
 
-## Aşama 2 — v0.4.0: sağlamlık ve belgeler
+## Aşama 2 — sağlamlık ve belgeler (v0.4.0 yerine 1.0.0-rc.1 ile çıktı)
 
 Amaç: 1.0 kullanıcısının beklediği işletim güvenini sağlamak. Bu aşamada kırıcı değişiklik yapılmaz; yapılması gerekirse Aşama 1’e dönülür.
 
@@ -69,11 +69,11 @@ Amaç: 1.0 kullanıcısının beklediği işletim güvenini sağlamak. Bu aşama
 - İngilizce README — Tamam: [rust/crates/py/README.md](rust/crates/py/README.md), PyPI ve crates.io sayfası.
 - Fuzzing ve Miri CI’da yeşil; açık güvenlik bildirimi yok (`cargo-deny`). (C)
 
-**Çıkış:** yukarıdakilerin hepsi tamam; v0.4.0 yayımlandı ve kapsamdaki arayüzlerde 0.3.0’dan beri kırıcı değişiklik yok.
+**Çıkış:** yukarıdakilerin hepsi tamam ve kapsamdaki arayüzlerde 0.3.0’dan beri kırıcı değişiklik yok. Ayrı bir v0.4.0 yayımlanmadı (kullanıcı kararı, 11 Aralık 2026): bu aşamanın işleri `1.0.0-rc.1` ile çıktı; açık kalan `site-watch` süresi ve sıfırdan kurulum ölçümü 1.0.0’dan önce tamamlanır.
 
 ## Aşama 3 — v1.0.0-rc.1 → v1.0.0
 
-- `scripts/version.sh bump 1.0.0-rc.1`, sürüm. PyPI’de `1.0.0rc1` ön sürüm olarak görünür, `pip install kapetl` onu seçmez; denemek isteyen `pip install --pre kapetl` kullanır.
+- `scripts/version.sh bump 1.0.0-rc.1`, sürüm. — 11 Aralık 2026’da hazırlandı. PyPI’de `1.0.0rc1` ön sürüm olarak görünür, `pip install kapetl` onu seçmez; denemek isteyen `pip install --pre kapetl` kullanır.
 - En az iki hafta: yeni kırıcı bulgu çıkmazsa `scripts/version.sh bump 1.0.0`. Kırıcı bir bulgu çıkarsa düzeltilir, `rc.2` ile süre baştan başlar.
 - 1.0 sonrası: yeni özellikler (IDEAS.md: MCP, TUI, `--as-of`, varlık röntgeni …) MINOR sürümlerle gelir.
 

@@ -246,7 +246,7 @@ Yeni sürüm:
 2. `dev` → `main` için “Release v0.3.0” başlıklı bir PR açın; CI `scripts/version.sh check` ile tutarlılığı denetler. Merge commit ile birleştirin.
 3. Birleştirdikten sonra `main` üzerinde `git tag -a v0.3.0 -m v0.3.0 && git push origin v0.3.0`.
 
-1.0’a giden aşamalar, her birinin işleri ve çıkış koşulları [ROADMAP.md](ROADMAP.md) dosyasındadır: v0.2.0 ilk yayın, v0.3.0 arayüz gözden geçirmesi (son kırıcı değişiklikler), v0.4.0 sağlamlık ve belgeler, ardından v1.0.0-rc.1 ve v1.0.0. 1.0’dan sonra kırıcı değişiklik 2.0 demektir.
+1.0’a giden aşamalar, her birinin işleri ve çıkış koşulları [ROADMAP.md](ROADMAP.md) dosyasındadır: v0.2.0 ilk yayın, v0.3.0 arayüz gözden geçirmesi (son kırıcı değişiklikler), sağlamlık ve belgeler (ayrı bir v0.4.0 olmadan), ardından v1.0.0-rc.1 ve v1.0.0. 1.0’dan sonra kırıcı değişiklik 2.0 demektir.
 
 Etiket [release.yml](.github/workflows/release.yml) iş akışını başlatır: etiketin sürümle eşleştiğini denetler, ikilileri, wheel’leri ve sdist’i üretir, notları CHANGELOG’dan alan GitHub sürümünü yayımlar (`-` içeren sürümler ön sürüm olarak işaretlenir). PyPI yayını için PyPI’de bu iş akışına güvenilir yayıncı tanımı, depoda `pypi` ortamı ve `PUBLISH_PYPI=true` değişkeni; crates.io için `crates-io` ortamında `CARGO_REGISTRY_TOKEN` sırrı ve `PUBLISH_CRATES=true` değişkeni gerekir. İş akışı elle (`workflow_dispatch`) çalıştırıldığında her şeyi derler ama yayımlamaz.
 
