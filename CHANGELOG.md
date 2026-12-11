@@ -4,6 +4,10 @@ Bu dosya [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) biçimini, 
 
 ## [Unreleased]
 
+## [1.0.0-rc.1] - 2026-12-11
+
+1.0 için ilk ön sürüm. README’nin “Kararlılık” bölümündeki söz 1.0.0 ile başlar; bu ön sürümde bulunan kırıcı bir sorun düzeltilip `rc.2` çıkarılır. Plandaki ayrı bir v0.4.0 yayımlanmadı; Aşama 2’nin işleri bu sürümde.
+
 ### Eklendi
 
 - `--refresh`: `find`, `company`, `financials`, `news`, `search` ve `calendar` önce okudukları verinin `update`’teki karşılığını KAP’tan artımlı olarak çeker, sonra yerel veritabanından okur. Python’da aynı metotlara `refresh=False` parametresi. Varsayılan davranış (yalnızca yerel okuma) değişmedi.
@@ -71,6 +75,7 @@ Bu dosya [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) biçimini, 
 - ZIP üyesi okumaları 256 MiB ile sınırlandı; bozuk başlıklı XLSX/ZIP dosyaları artık bellek tüketmiyor (fuzzing bulgusu).
 - RustSec güvenlik bildirimleri (bağımlılık güncellemeleriyle).
 
-[Unreleased]: https://github.com/develooper1994/kap-cli/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/develooper1994/kap-cli/compare/v1.0.0-rc.1...HEAD
+[1.0.0-rc.1]: https://github.com/develooper1994/kap-cli/compare/v0.3.0...v1.0.0-rc.1
 [0.3.0]: https://github.com/develooper1994/kap-cli/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/develooper1994/kap-cli/releases/tag/v0.2.0
