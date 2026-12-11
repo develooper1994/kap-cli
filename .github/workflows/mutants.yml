@@ -38,8 +38,12 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: rust
-      # exit code 2 means "some mutants missed": that is the report, not a failure
-      - run: cargo mutants -p ${{ matrix.package }} -j 2 --timeout 120 || [ $? -eq 2 ]
+      # exit 2 (some mutants missed) and 3 (some timed out) are the report, not a failure;
+      # 1 (usage) and 4 (the unmutated tests fail) still turn the job red
+      - run: |
+          code=0
+          cargo mutants -p ${{ matrix.package }} -j 2 --timeout 120 || code=$?
+          case $code in 0|2|3) ;; *) exit $code ;; esac
       - name: summary
         if: always()
         run: |
