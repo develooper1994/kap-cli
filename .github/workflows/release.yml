@@ -144,6 +144,17 @@ jobs:
                   conn.close()
               result = json.loads(subprocess.check_output(cli + ["find", "aselsan", "--format", "json"], text=True))
               assert len(result) == 1 and result[0]["code"] == "ASELS", result
+              native_read = (
+                  "import json, sys; import kapetl; "
+                  "print(json.dumps(kapetl.Database(sys.argv[1]).find('aselsan')))"
+              )
+              native = json.loads(subprocess.check_output([python, "-c", native_read, str(db)], text=True))
+              assert native == result, native
+              status = json.loads(subprocess.check_output(cli + ["status", "--local", "--format", "json"], text=True))
+              assert status == {
+                  "api_version": "v1", "dataset": "disclosures", "source": "local",
+                  "coverage_days": None, "last_run": None,
+              }, status
               print(f"kapetl {version} wheel installed and queried the offline fixture")
           PYTHON
       - uses: actions/upload-artifact@v7

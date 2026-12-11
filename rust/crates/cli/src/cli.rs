@@ -15,7 +15,7 @@ use serde_json::{json, Value};
 use crate::output::{write_rows, Format, Row};
 use crate::pipeline::{self, parse_date, AttachmentFilter, DetailFilter, Pipeline};
 use crate::read::{self, list, member_oids, Selection};
-use crate::{check, fetch, serve};
+use crate::{check, fetch, query, serve, sync};
 use kapetl_net::{api, KapClient, Lang};
 use kapetl_store::{names, Store};
 
@@ -99,6 +99,11 @@ enum Command {
         #[arg(long, value_parser = ["json"], default_value = "json")]
         format: String,
     },
+    /// Query a typed dataset in the local SQLite archive
+    Query {
+        #[command(subcommand)]
+        dataset: query::Dataset,
+    },
     /// Create or extend the offline database (resumable)
     Build {
         /// First disclosure date, YYYY-MM-DD [default: Jan 1 two years back]
@@ -123,7 +128,7 @@ enum Command {
         keep: Option<PathBuf>,
     },
     /// Bring the database up to date (daily run)
-    #[command(alias = "run")]
+    #[command(alias = "run", args_conflicts_with_subcommands = true)]
     Update {
         #[arg(long, default_value_t = 500)]
         details: usize,
@@ -132,11 +137,24 @@ enum Command {
         statements: usize,
         #[arg(long)]
         no_funds: bool,
+        #[command(subcommand)]
+        dataset: Option<sync::UpdateDataset>,
+    },
+    /// Backfill an explicit range in a local dataset
+    Backfill {
+        #[command(subcommand)]
+        dataset: sync::BackfillDataset,
     },
     /// Create an empty database
     Init,
     /// What is loaded, watermarks and recent runs
-    Status,
+    Status {
+        /// Read only the v1 disclosure archive status without initialization
+        #[arg(long)]
+        local: bool,
+        #[arg(long, requires = "local", value_parser = ["json"])]
+        format: Option<String>,
+    },
     /// Print the database schema
     Schema,
     /// Where each table's data comes from
@@ -286,6 +304,12 @@ enum Command {
         /// Allow /latest, which asks KAP live
         #[arg(long)]
         live: bool,
+        /// Serve only the versioned local contract, without archive initialization
+        #[arg(long, conflicts_with = "live")]
+        local: bool,
+        /// Override the loopback port in local mode (0 selects an available port)
+        #[arg(long, requires = "local", conflicts_with = "address")]
+        port: Option<u16>,
     },
     /// Find companies, funds, indices, sectors or items by name
     Find {
@@ -381,8 +405,9 @@ impl Command {
         !matches!(
             self,
             Command::Capabilities { .. }
+                | Command::Query { .. }
                 | Command::Init
-                | Command::Status
+                | Command::Status { .. }
                 | Command::Schema
                 | Command::Sources(_)
                 | Command::Documents { .. }
@@ -507,7 +532,55 @@ fn run(cli: Cli) -> Result<u8> {
         print_json(&crate::CAPABILITIES.to_json())?;
         return Ok(0);
     }
+    // Validate canonical write selectors before opening or creating an archive or client.
+    let write = match &cli.command {
+        Command::Update {
+            dataset: Some(sync::UpdateDataset::Disclosures),
+            ..
+        } => Some(sync::Request::update()?),
+        Command::Backfill {
+            dataset: sync::BackfillDataset::Disclosures { from, to },
+        } => Some(sync::Request::backfill(from, to)?),
+        _ => None,
+    };
     let db = cli.db.clone().unwrap_or_else(crate::default_db_path);
+    if let Some(request) = write {
+        let result = request.run(&db, || {
+            KapClient::builder()
+                .lang(cli.lang.parse().unwrap_or(Lang::Tr))
+                .min_interval(Duration::from_secs_f64(cli.interval.max(0.0)))
+                .build()
+        })?;
+        if let Some(error) = &result.error {
+            eprintln!("error: {error:#}");
+            if let Some(hint) = pipeline::hint(error) {
+                eprintln!("{hint}");
+            }
+        }
+        print_json(&result.receipt())?;
+        return Ok(u8::from(result.error.is_some()));
+    }
+    if matches!(cli.command, Command::Status { local: true, .. }) {
+        print_json(&query::status(&db)?)?;
+        return Ok(0);
+    }
+    if let Command::Query { dataset } = &cli.command {
+        print_json(&dataset.read(&db)?)?;
+        return Ok(0);
+    }
+    if let Command::Serve {
+        address,
+        local: true,
+        port,
+        ..
+    } = &cli.command
+    {
+        let address = port
+            .map(|port| format!("127.0.0.1:{port}"))
+            .unwrap_or_else(|| address.clone());
+        query::serve_local(&db, &address)?;
+        return Ok(0);
+    }
     if let Command::Sql { query, out } = &cli.command {
         print_rows(&read::sql_readonly(&db, query)?, out.format)?;
         return Ok(0);
@@ -538,7 +611,7 @@ fn dispatch(command: Command, db: &Path, store: &Store, p: &Pipeline) -> Result<
     }
     match command {
         Command::Init => println!("{} ready", db.display()),
-        Command::Status => print_json(&read::status(store, db)?)?,
+        Command::Status { local: false, .. } => print_json(&read::status(store, db)?)?,
         Command::Schema => {
             let mut stmt = store.conn().prepare(
                 "SELECT sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' \
@@ -582,6 +655,7 @@ fn dispatch(command: Command, db: &Path, store: &Store, p: &Pipeline) -> Result<
             details,
             statements,
             no_funds,
+            dataset: None,
         } => {
             println!("{}", p.update(details, statements, !no_funds)?);
         }
@@ -791,7 +865,7 @@ fn dispatch(command: Command, db: &Path, store: &Store, p: &Pipeline) -> Result<
             let rows = read::latest_live(p.client()?, (!no_store).then_some(store), n)?;
             print_rows(&rows, out.format)?;
         }
-        Command::Serve { address, live } => {
+        Command::Serve { address, live, .. } => {
             serve::serve(
                 store,
                 db,
@@ -873,7 +947,14 @@ fn dispatch(command: Command, db: &Path, store: &Store, p: &Pipeline) -> Result<
             out,
             ..
         } => print_rows(&read::search(store, &text, n)?, out.format)?,
-        Command::Capabilities { .. } | Command::Sql { .. } => {
+        Command::Capabilities { .. }
+        | Command::Update {
+            dataset: Some(_), ..
+        }
+        | Command::Backfill { .. }
+        | Command::Query { .. }
+        | Command::Sql { .. }
+        | Command::Status { local: true, .. } => {
             unreachable!("handled before the store is opened")
         }
     }

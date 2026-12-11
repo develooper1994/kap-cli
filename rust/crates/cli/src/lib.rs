@@ -13,8 +13,10 @@ pub mod cli;
 pub mod fetch;
 pub mod output;
 pub mod pipeline;
+mod query;
 pub mod read;
 pub mod serve;
+mod sync;
 
 pub use kapetl_documents as documents;
 pub use kapetl_net as net;

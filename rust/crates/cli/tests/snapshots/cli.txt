@@ -9,6 +9,10 @@ kapetl attachments
   --ext
   --limit default=100
   --since
+kapetl backfill
+kapetl backfill disclosures
+  --from required
+  --to required
 kapetl build
   --details default=0
   --force flag
@@ -104,6 +108,12 @@ kapetl news
   --limit default=50
   --refresh flag
   <name>
+kapetl query
+kapetl query disclosures
+  --format [json] default=json
+  --from required
+  --symbol required
+  --to required
 kapetl reference
 kapetl schema
 kapetl search
@@ -114,6 +124,8 @@ kapetl search
 kapetl serve
   --address default=127.0.0.1:8765
   --live flag
+  --local flag
+  --port
 kapetl sources
   --format [table|json|jsonl|csv] default=table
 kapetl sql
@@ -133,7 +145,10 @@ kapetl statements
   --sector
   --year
 kapetl status
+  --format [json]
+  --local flag
 kapetl update (alias run)
   --details default=500
   --no-funds flag
   --statements default=50
+kapetl update (alias run) disclosures
