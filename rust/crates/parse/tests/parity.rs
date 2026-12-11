@@ -297,6 +297,7 @@ fn archive_utf8_names_without_flag() {
         "Dönem4Ekler/x.pdf"
     );
     assert_eq!(zip_name(&[b'a', 0x94]), "aö"); // cp437 fallback
+    assert_eq!(zip_name(&[0x80, 0x7f]), "Ç\u{7f}"); // both sides of the ASCII boundary
     let entries = iter_statement_archive(Cursor::new(raw.clone())).unwrap();
     assert_eq!(
         entries,
@@ -305,6 +306,27 @@ fn archive_utf8_names_without_flag() {
     let archive = StatementArchive::from_bytes(raw).unwrap();
     assert_eq!(archive.members().len(), 1);
     assert_eq!(archive.read(&archive.members()[0]).unwrap(), b"<html/>");
+}
+
+#[test]
+fn archive_from_file_parses_members() {
+    let xls = data("asels.xls");
+    let raw = make_zip(&[("readme.txt", b"x"), ("ASELS_7_2025_4.xls", &xls)]);
+    let dir = std::env::temp_dir().join(format!("kapetl-archive-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("market.zip");
+    std::fs::write(&path, &raw).unwrap();
+
+    let entries = read_statement_archive(&path).unwrap();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].0, "ASELS");
+    assert_eq!(entries[0].4, xls);
+
+    let archive = StatementArchive::open(&path).unwrap();
+    let parsed = archive.parse(&archive.members()[0]).unwrap();
+    assert_eq!(parsed, parse_statement(&xls));
+    assert!(!parsed.rows.is_empty());
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]

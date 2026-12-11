@@ -241,4 +241,45 @@ mod tests {
         );
         assert_eq!(unescape("&amp;lt;"), "&lt;");
     }
+
+    // Expected values from Python's tr_number and html.unescape (kapetl 0.1).
+    #[test]
+    fn numbers_python_corners() {
+        let cases: [(&str, Option<f64>); 7] = [
+            ("(12", Some(12.0)),
+            ("12)", Some(12.0)),
+            ("1.234", Some(1234.0)),
+            ("1,5", Some(1.5)),
+            (" 29 086 476 ", Some(29086476.0)),
+            ("12.", Some(12.0)),
+            ("1.2.3", Some(123.0)),
+        ];
+        for (text, expected) in cases {
+            assert_eq!(tr_number(text), expected, "{text}");
+        }
+    }
+
+    #[test]
+    fn numeric_references_python_corners() {
+        let cases = [
+            ("&#x110000;", "\u{fffd}"),
+            ("&#xfffe;", ""),
+            ("&#x1fffe;", ""),
+            ("&#128;", "€"),
+            ("&#159;", "Ÿ"),
+            ("&#0;", "\u{fffd}"),
+            ("&#55296;", "\u{fffd}"),
+            ("&#65;x", "Ax"),
+            ("&#x41;x", "Ax"),
+            ("&#65", "A"),
+            ("&#x41", "A"),
+            ("a&#bad;", "a&#bad;"),
+            ("&#13;", "\r"),
+            ("&#7;", ""),
+            ("&#xFDD0;", ""),
+        ];
+        for (text, expected) in cases {
+            assert_eq!(unescape(text), expected, "{text}");
+        }
+    }
 }

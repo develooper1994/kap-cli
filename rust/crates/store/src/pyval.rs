@@ -105,3 +105,31 @@ pub fn kap_datetime(text: &str) -> Option<String> {
 pub fn kap_datetime_value(v: &Value) -> Option<String> {
     v.as_str().and_then(kap_datetime)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    // Expected values are Python's bool(), str(), int() and db.py _bool on the same values.
+    #[test]
+    fn python_semantics() {
+        assert!(!truthy(&json!("")));
+        assert!(truthy(&json!("x")));
+        assert!(!truthy(&json!(0.0)));
+        assert!(!truthy(&json!([])));
+        assert_eq!(py_str(&json!(0.25)), "0.25");
+        assert_eq!(py_str(&json!(3.0)), "3.0");
+        assert_eq!(py_str(&json!(-0.0)), "-0.0");
+        assert_eq!(py_str(&json!(7)), "7");
+        assert_eq!(py_str(&json!(null)), "None");
+        assert_eq!(py_int(&json!(true)), Some(1));
+        assert_eq!(py_int(&json!(" 12 ")), Some(12));
+        assert_eq!(py_int(&json!("1.5")), None);
+        assert_eq!(py_int(&json!(2.9)), Some(2));
+        assert_eq!(py_int(&json!([1])), None);
+        assert_eq!(py_bool(&json!(false)), Some(0));
+        assert_eq!(py_bool(&json!("x")), Some(1));
+        assert_eq!(py_bool(&json!(null)), None);
+    }
+}
