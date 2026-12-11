@@ -16,7 +16,7 @@ use serde_json::{json, Value};
 use kapetl_net::api::{self, DisclosureFilter, ExpectedCompany, ExpectedFund};
 use kapetl_net::{KapClient, KapError};
 use kapetl_parse::{parse_group_list, parse_item_export, parse_sector_tree, StatementArchive};
-use kapetl_store::Store;
+use kapetl_store::{StatementToStore, Store};
 
 pub const DISCLOSURE_START: Date = jiff::civil::date(2009, 1, 1);
 pub const OVERLAP_DAYS: i64 = 2;
@@ -576,42 +576,48 @@ impl<'a> Pipeline<'a> {
         // previous chunk: SQLite stays on one connection and parsing is hidden behind it.
         let started = std::time::Instant::now();
         let mut loaded = 0i64;
-        std::thread::scope(|scope| -> Result<()> {
-            let (sender, receiver) = std::sync::mpsc::sync_channel(1);
-            scope.spawn(move || {
-                for chunk in wanted.chunks(PARSE_CHUNK) {
-                    let parsed: Vec<_> = chunk.par_iter().map(|m| (*m, archive.parse(m))).collect();
-                    if sender.send(parsed).is_err() {
-                        break; // the writer stopped on an error
-                    }
-                }
-            });
-            for parsed in receiver {
-                self.store.begin()?;
-                for (m, result) in parsed {
-                    match result {
-                        Ok(statement) => {
-                            self.store.store_statement(
-                                m.index,
-                                Some(&m.code),
-                                Some(m.year),
-                                Some(m.period),
-                                &statement,
-                                source,
-                                member_oid,
-                            )?;
-                            loaded += 1;
+        self.store.bulk_load(wanted.len(), || {
+            std::thread::scope(|scope| -> Result<()> {
+                let (sender, receiver) = std::sync::mpsc::sync_channel(1);
+                scope.spawn(move || {
+                    for chunk in wanted.chunks(PARSE_CHUNK) {
+                        let parsed: Vec<_> =
+                            chunk.par_iter().map(|m| (*m, archive.parse(m))).collect();
+                        if sender.send(parsed).is_err() {
+                            break; // the writer stopped on an error
                         }
-                        // one bad file must not stop a 700-file archive
-                        Err(e) => self.log(format!(
-                            "statements: {} {} could not be parsed: {e}",
-                            m.code, m.index
-                        )),
                     }
-                }
+                });
+                // Each chunk is one savepoint, the outermost (no `begin`): per-statement savepoints
+                // inside a transaction made SQLite journal every touched page (PROFILING.md).
                 self.store.commit()?;
-            }
-            Ok(())
+                for parsed in receiver {
+                    let mut chunk = Vec::with_capacity(parsed.len());
+                    for (m, result) in &parsed {
+                        match result {
+                            Ok(statement) => chunk.push(StatementToStore {
+                                disclosure_index: m.index,
+                                stock_code: Some(&m.code),
+                                year: Some(m.year),
+                                period: Some(m.period),
+                                parsed: statement,
+                            }),
+                            // one bad file must not stop a 700-file archive
+                            Err(e) => self.log(format!(
+                                "statements: {} {} could not be parsed: {e}",
+                                m.code, m.index
+                            )),
+                        }
+                    }
+                    self.store.store_statements(&chunk, source, member_oid)?;
+                    loaded += count(chunk.len());
+                    drop(chunk);
+                    // Freeing hundreds of thousands of parsed cells takes the writer ~7% of its
+                    // time; this thread is the bottleneck, so another one does it.
+                    scope.spawn(move || drop(parsed));
+                }
+                Ok(())
+            })
         })?;
         if loaded > 0 {
             self.log(format!(

@@ -197,6 +197,68 @@ fn store_statement_and_view() {
     assert!(!store.has_statement(10).unwrap());
 }
 
+fn has_label_index(store: &Store) -> bool {
+    store
+        .conn()
+        .query_row(
+            "SELECT count(*) FROM sqlite_master WHERE type = 'index' AND name = 'statement_lines_label'",
+            [],
+            |r| r.get::<_, i64>(0),
+        )
+        .unwrap()
+        == 1
+}
+
+#[test]
+fn bulk_load_rebuilds_the_label_index_only_for_a_large_load() {
+    let store = Store::open_in_memory().unwrap();
+    let parsed = statement_fixture();
+    let store_one = |index: i64| {
+        store
+            .store_statement(
+                index,
+                Some("ABC"),
+                Some(2026),
+                Some(1),
+                &parsed,
+                "test",
+                None,
+            )
+            .map(|_| ())
+    };
+    // An empty database: the load brings more than is stored, so the index goes for it.
+    store
+        .bulk_load(1, || {
+            assert!(!has_label_index(&store));
+            store_one(1)
+        })
+        .unwrap();
+    assert!(has_label_index(&store));
+    // A load smaller than what is stored keeps the index.
+    store_one(2).unwrap();
+    store_one(3).unwrap();
+    store
+        .bulk_load(1, || {
+            assert!(has_label_index(&store));
+            store_one(4)
+        })
+        .unwrap();
+    // A failed load still gets its index back, and keeps what was stored before the error.
+    let failed = store.bulk_load(100, || -> anyhow::Result<()> {
+        assert!(!has_label_index(&store));
+        store_one(5)?;
+        anyhow::bail!("the load stops")
+    });
+    assert!(failed.is_err());
+    assert!(has_label_index(&store));
+    assert_eq!(count(&store, "statements"), 5);
+    let auto: i64 = store
+        .conn()
+        .query_row("PRAGMA wal_autocheckpoint", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(auto, 1000);
+}
+
 #[test]
 fn statement_links_member_by_code() {
     let store = Store::open_in_memory().unwrap();
