@@ -1,14 +1,17 @@
 name: release
 
-# Push a tag like v0.2.0 to build binaries and wheels and attach them to a GitHub release.
-# The tag must name the version in rust/Cargo.toml and CHANGELOG.md must have its section
-# (scripts/version.sh check). Packaging pull requests and manual runs build everything
-# without publishing. Only a pushed tag can publish.
+# Releases are automatic: when a push to main carries a version (rust/Cargo.toml) that has
+# no v<version> tag yet, this workflow builds binaries, wheels and the sdist, then creates
+# the tag and the GitHub release on that commit and publishes. A push to main whose version
+# is already tagged does nothing. Pushing a tag like v0.2.0 by hand still works the same way.
+# The version must be consistent (scripts/version.sh check, CHANGELOG.md section included).
+# Packaging pull requests and manual runs build everything without publishing.
 # Publishing to PyPI and crates.io runs only when the repository is set up for it:
 #   PyPI:      add a trusted publisher for this workflow (environment "pypi")
 #   crates.io: add the CARGO_REGISTRY_TOKEN secret (environment "crates-io")
 on:
   push:
+    branches: [main]
     tags: ["v*"]
   pull_request:
     paths:
@@ -29,16 +32,39 @@ env:
 jobs:
   version:
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.plan.outputs.tag }}
+      build: ${{ steps.plan.outputs.build }}
+      release: ${{ steps.plan.outputs.release }}
     steps:
       - uses: actions/checkout@v7
-      - name: tag, Cargo.toml, Cargo.lock and CHANGELOG.md agree
+      - name: tag, Cargo.toml, Cargo.lock and CHANGELOG.md agree; is this a release?
+        id: plan
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/* ]]; then scripts/version.sh check "$GITHUB_REF_NAME"
-          else scripts/version.sh check; fi
+          tag=v$(scripts/version.sh show) build=true release=false
+          if [[ $GITHUB_REF == refs/tags/* ]]; then
+            tag=$GITHUB_REF_NAME release=true
+            scripts/version.sh check "$tag"
+          elif [[ $GITHUB_EVENT_NAME == push ]]; then
+            # a push to main: release only a version that has no tag yet
+            if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
+              build=false
+              echo "$tag is already released; nothing to do"
+            else
+              release=true
+              scripts/version.sh check "$tag"
+            fi
+          else
+            scripts/version.sh check
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+          echo "release=$release" >> "$GITHUB_OUTPUT"
 
   binaries:
     name: binary (${{ matrix.target }})
     needs: version
+    if: needs.version.outputs.build == 'true'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -60,8 +86,10 @@ jobs:
           targets: ${{ matrix.target }}
       - run: cargo build --release --locked -p kapetl --target ${{ matrix.target }}
       - name: package
+        env:
+          TAG: ${{ needs.version.outputs.tag }}
         run: |
-          name=kapetl-${GITHUB_REF_NAME//\//-}-${{ matrix.target }}
+          name=kapetl-$TAG-${{ matrix.target }}
           mkdir -p dist/$name
           bin=target/${{ matrix.target }}/release/kapetl
           [ -f $bin.exe ] && bin=$bin.exe
@@ -82,6 +110,7 @@ jobs:
   wheels:
     name: wheels (${{ matrix.os }} ${{ matrix.target }})
     needs: version
+    if: needs.version.outputs.build == 'true'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -131,7 +160,14 @@ jobs:
               version = subprocess.check_output([
                   python, "-c", "from importlib.metadata import version; print(version('kapetl'))"
               ], text=True).strip()
-              assert subprocess.check_output([kapetl, "--version"], text=True).strip() == f"kapetl {version}"
+              # The binary prints the SemVer version (1.0.0-rc.1), the wheel carries its
+              # PEP 440 form (1.0.0rc1); compare them as PEP 440 versions, with the copy of
+              # `packaging` that pip itself uses (no download: this step runs offline).
+              from pip._vendor.packaging.version import Version
+              cli_version = subprocess.check_output([kapetl, "--version"], text=True).strip()
+              assert cli_version.startswith("kapetl "), cli_version
+              semver = cli_version.removeprefix("kapetl ")
+              assert Version(semver) == Version(version), (semver, version)
               db = root / "smoke.sqlite"
               cli = [kapetl, "--db", str(db)]
               subprocess.run(cli + ["init"], check=True)
@@ -164,6 +200,7 @@ jobs:
 
   sdist:
     needs: version
+    if: needs.version.outputs.build == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -177,9 +214,11 @@ jobs:
           name: wheels-sdist
           path: rust/crates/py/dist
 
+  # Creates the tag (on the commit that was built) together with the release, so a failed
+  # build leaves no tag behind and the next push to main tries again.
   github-release:
-    needs: [binaries, wheels, sdist]
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+    needs: [version, binaries, wheels, sdist]
+    if: needs.version.outputs.release == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -190,8 +229,10 @@ jobs:
         with:
           persist-credentials: false
       - name: release notes from CHANGELOG.md
+        env:
+          TAG: ${{ needs.version.outputs.tag }}
         run: |
-          v=${GITHUB_REF_NAME#v}
+          v=${TAG#v}
           awk -v h="## [$v]" 'index($0,h)==1{f=1;next} f&&/^## \[/{exit} f' CHANGELOG.md > notes.md
           echo "prerelease=$([[ $v == *-* ]] && echo true || echo false)" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
@@ -204,14 +245,16 @@ jobs:
           subject-path: dist/*
       - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
         with:
+          tag_name: ${{ needs.version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
           files: dist/*
           body_path: notes.md
           prerelease: ${{ env.prerelease }}
           generate_release_notes: true
 
   pypi:
-    needs: [wheels, sdist]
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') && vars.PUBLISH_PYPI == 'true'
+    needs: [version, github-release]
+    if: needs.version.outputs.release == 'true' && vars.PUBLISH_PYPI == 'true'
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
@@ -225,8 +268,8 @@ jobs:
       - uses: pypa/gh-action-pypi-publish@release/v1
 
   crates-io:
-    needs: [binaries]
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') && vars.PUBLISH_CRATES == 'true'
+    needs: [version, github-release]
+    if: needs.version.outputs.release == 'true' && vars.PUBLISH_CRATES == 'true'
     runs-on: ubuntu-latest
     environment: crates-io
     defaults:

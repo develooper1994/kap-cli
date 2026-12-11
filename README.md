@@ -7,10 +7,12 @@
 <p align="center">
   <a href="https://github.com/develooper1994/kap-cli/actions/workflows/ci.yml"><img alt="CI durumu" src="https://github.com/develooper1994/kap-cli/actions/workflows/ci.yml/badge.svg?branch=main"></a>
   <a href="https://github.com/develooper1994/kap-cli/actions/workflows/release.yml"><img alt="Paketleme durumu" src="https://github.com/develooper1994/kap-cli/actions/workflows/release.yml/badge.svg"></a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/develooper1994/kap-cli"><img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/develooper1994/kap-cli/badge"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/develooper1994/kap-cli/releases"><img alt="GitHub sürümü" src="https://img.shields.io/github/v/release/develooper1994/kap-cli?sort=semver&amp;label=s%C3%BCr%C3%BCm"></a>
+  <a href="https://github.com/develooper1994/kap-cli/releases/latest"><img alt="Son kararlı sürüm" src="https://img.shields.io/github/v/release/develooper1994/kap-cli?sort=semver&amp;label=s%C3%BCr%C3%BCm"></a>
+  <a href="https://github.com/develooper1994/kap-cli/releases"><img alt="Son ön sürüm" src="https://img.shields.io/github/v/release/develooper1994/kap-cli?include_prereleases&amp;sort=semver&amp;label=%C3%B6n%20s%C3%BCr%C3%BCm"></a>
   <a href="LICENSE"><img alt="Lisans: MIT" src="https://img.shields.io/badge/lisans-MIT-blue"></a>
   <a href="#kurulum"><img alt="Paketler: Linux, Windows ve macOS" src="https://img.shields.io/badge/platformlar-Linux%20%7C%20Windows%20%7C%20macOS-lightgrey"></a>
 </p>
@@ -232,7 +234,8 @@ cargo clippy --workspace --all-targets -- -D warnings
 - CI ([ci.yml](.github/workflows/ci.yml)): biçim, clippy, rustdoc, üç işletim sisteminde testler, MSRV 1.89, Python paketi testleri, `cargo-deny` (güvenlik bildirimleri, lisanslar, kaynaklar), `cargo-shear` (kullanılmayan bağımlılıklar), AddressSanitizer, Miri, altı hedefli fuzzing ([rust/fuzz](rust/fuzz)) ve kapsam ölçümü.
 - Clippy, varsayılanların üstüne hata yakalayan kurallar da uygular (`rust/Cargo.toml`, `[workspace.lints]`): değeri kesebilen, işaretini ya da hassasiyetini kaybettirebilen sayı dönüşümleri, ondalıklı sayı eşitliği, unutulmuş `dbg!`/`todo!`; `unsafe` kod yasak. Gerekçeli istisna kodda `#[expect(lint, reason = "...")]` ile yazılır.
 - Haftalık mutasyon testi ([mutants.yml](.github/workflows/mutants.yml), `cargo-mutants`): kodu küçük değişikliklerle bozup testlerin fark edip etmediğine bakar; fark edilmeyenler test eksiklerini gösterir. Yalnızca rapordur (iş özeti ve yapıt), derlemeyi kırmızıya çevirmez. Yerelde: `cargo install cargo-mutants && cargo mutants -p kapetl-parse`.
-- Dallar: geliştirme `dev` dalında toplanır; özellik dalları ondan açılır ve PR ile `dev`’e squash ile birleşir. `main` yalnızca yayımlanan durumu taşır: sürüm zamanı `dev` → `main` PR’ı **merge commit** ile (squash değil, yoksa iki dalın geçmişi ayrışır) birleştirilir ve etiket `main`’den atılır. Acil yama `main`’e gider ve hemen `dev`’e geri birleştirilir. CI her PR’da ve iki dala her push’ta çalışır.
+- OpenSSF Scorecard ([scorecard.yml](.github/workflows/scorecard.yml)): haftalık ve `dev`’e her push’ta deponun tedarik zinciri uygulamalarını (sabitlenmiş eylemler, belirteç izinleri, dal koruması, fuzzing …) puanlar; sonuç README rozetinde ve GitHub’da Security → Code scanning altında.
+- Dallar: geliştirme `dev` dalında toplanır; özellik dalları ondan açılır ve PR ile `dev`’e squash ile birleşir. `main` yalnızca yayımlanan durumu taşır: sürüm zamanı `dev` → `main` PR’ı **merge commit** ile (squash değil, yoksa iki dalın geçmişi ayrışır) birleştirilir ve etiket `main`’den atılır. Acil yama `main`’e gider ve hemen `dev`’e geri birleştirilir. CI her PR’da ve iki dala her push’ta çalışır. Bu düzenin depo ayarlarını (varsayılan dal `dev`, iki dal için PR ve yeşil CI zorunluluğu, `dev`’de yalnızca squash, `main`’de yalnızca merge commit) bir yönetici [scripts/github-settings.sh](scripts/github-settings.sh) ile bir kez uygular.
 - Sürüm ([release.yml](.github/workflows/release.yml)): `v*` etiketi beş hedef için ikili, Python wheel’leri ve sdist üretip GitHub sürümüne ekler; ayrıntılar aşağıdaki “Sürümleme” bölümünde.
 - Performans ölçümleri ve öğrenilenler: [PROFILING.md](PROFILING.md). Fikirler ve yol haritası: [IDEAS.md](IDEAS.md).
 
@@ -244,11 +247,11 @@ Yeni sürüm:
 
 1. `dev` üzerinde `scripts/version.sh bump 0.3.0`: sürümü, yol bağımlılıklarını ve `Cargo.lock`’u günceller, `[Unreleased]` bölümünü `[0.3.0] - tarih` yapar. Bunu `dev`’e bir PR ile birleştirin.
 2. `dev` → `main` için “Release v0.3.0” başlıklı bir PR açın; CI `scripts/version.sh check` ile tutarlılığı denetler. Merge commit ile birleştirin.
-3. Birleştirdikten sonra `main` üzerinde `git tag -a v0.3.0 -m v0.3.0 && git push origin v0.3.0`.
+3. Gerisi otomatik: `main`’e gelen push’ta sürümün `v0.3.0` etiketi yoksa [release.yml](.github/workflows/release.yml) ikilileri, wheel’leri ve sdist’i derler, ardından etiketi ve GitHub sürümünü o commit üzerinde oluşturur ve (ayarlıysa) PyPI ile crates.io’ya yayımlar. Derleme başarısız olursa etiket oluşmaz; düzeltme `main`’e geldiğinde yeniden dener. Sürümü zaten etiketli olan bir push hiçbir şey yayımlamaz. Etiketi elle göndermek (`git tag -a v0.3.0 -m v0.3.0 && git push origin v0.3.0`) de aynı işi yapar.
 
-1.0’a giden aşamalar, her birinin işleri ve çıkış koşulları [ROADMAP.md](ROADMAP.md) dosyasındadır: v0.2.0 ilk yayın, v0.3.0 arayüz gözden geçirmesi (son kırıcı değişiklikler), v0.4.0 sağlamlık ve belgeler, ardından v1.0.0-rc.1 ve v1.0.0. 1.0’dan sonra kırıcı değişiklik 2.0 demektir.
+1.0’a giden aşamalar, her birinin işleri ve çıkış koşulları [ROADMAP.md](ROADMAP.md) dosyasındadır: v0.2.0 ilk yayın, v0.3.0 arayüz gözden geçirmesi (son kırıcı değişiklikler), sağlamlık ve belgeler (ayrı bir v0.4.0 olmadan), ardından v1.0.0-rc.1 ve v1.0.0. 1.0’dan sonra kırıcı değişiklik 2.0 demektir.
 
-Etiket [release.yml](.github/workflows/release.yml) iş akışını başlatır: etiketin sürümle eşleştiğini denetler, ikilileri, wheel’leri ve sdist’i üretir, notları CHANGELOG’dan alan GitHub sürümünü yayımlar (`-` içeren sürümler ön sürüm olarak işaretlenir). PyPI yayını için PyPI’de bu iş akışına güvenilir yayıncı tanımı, depoda `pypi` ortamı ve `PUBLISH_PYPI=true` değişkeni; crates.io için `crates-io` ortamında `CARGO_REGISTRY_TOKEN` sırrı ve `PUBLISH_CRATES=true` değişkeni gerekir. İş akışı elle (`workflow_dispatch`) çalıştırıldığında her şeyi derler ama yayımlamaz.
+Yayın işi ([release.yml](.github/workflows/release.yml)) etiketin sürümle eşleştiğini denetler, ikilileri, wheel’leri ve sdist’i üretir, notları CHANGELOG’dan alan GitHub sürümünü yayımlar (`-` içeren sürümler ön sürüm olarak işaretlenir). PyPI yayını için PyPI’de bu iş akışına güvenilir yayıncı tanımı, depoda `pypi` ortamı ve `PUBLISH_PYPI=true` değişkeni; crates.io için `crates-io` ortamında `CARGO_REGISTRY_TOKEN` sırrı ve `PUBLISH_CRATES=true` değişkeni gerekir. İş akışı elle (`workflow_dispatch`) çalıştırıldığında her şeyi derler ama yayımlamaz.
 
 ## Kararlılık
 

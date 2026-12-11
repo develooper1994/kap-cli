@@ -934,7 +934,7 @@ dependencies = [
 
 [[package]]
 name = "kapetl"
-version = "0.3.0"
+version = "1.0.0-rc.1"
 dependencies = [
  "anyhow",
  "clap",
@@ -947,6 +947,7 @@ dependencies = [
  "kapetl-parse",
  "kapetl-store",
  "kapetl-types",
+ "mimalloc",
  "rayon",
  "regex",
  "rusqlite",
@@ -958,7 +959,7 @@ dependencies = [
 
 [[package]]
 name = "kapetl-documents"
-version = "0.3.0"
+version = "1.0.0-rc.1"
 dependencies = [
  "calamine",
  "encoding_rs",
@@ -977,7 +978,7 @@ dependencies = [
 
 [[package]]
 name = "kapetl-net"
-version = "0.3.0"
+version = "1.0.0-rc.1"
 dependencies = [
  "jiff",
  "rustls",
@@ -988,7 +989,7 @@ dependencies = [
 
 [[package]]
 name = "kapetl-parse"
-version = "0.3.0"
+version = "1.0.0-rc.1"
 dependencies = [
  "html-escape",
  "kapetl-types",
@@ -1002,7 +1003,7 @@ dependencies = [
 
 [[package]]
 name = "kapetl-py"
-version = "0.3.0"
+version = "1.0.0-rc.1"
 dependencies = [
  "anyhow",
  "jiff",
@@ -1019,7 +1020,7 @@ dependencies = [
 
 [[package]]
 name = "kapetl-store"
-version = "0.3.0"
+version = "1.0.0-rc.1"
 dependencies = [
  "anyhow",
  "html-escape",
@@ -1027,6 +1028,7 @@ dependencies = [
  "kapetl-types",
  "regex",
  "rusqlite",
+ "rustc-hash",
  "serde",
  "serde_json",
  "tempfile",
@@ -1035,7 +1037,7 @@ dependencies = [
 
 [[package]]
 name = "kapetl-types"
-version = "0.3.0"
+version = "1.0.0-rc.1"
 dependencies = [
  "serde",
 ]
@@ -1045,6 +1047,15 @@ name = "libc"
 version = "0.2.191"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
+
+[[package]]
+name = "libmimalloc-sys"
+version = "0.1.49"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6a45a52f43e1c16f667ccfe4dd8c85b7f7c204fd5e3bf46c5b0db9a5c3c0b8e9"
+dependencies = [
+ "cc",
+]
 
 [[package]]
 name = "libredox"
@@ -1131,6 +1142,15 @@ name = "memchr"
 version = "2.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
+
+[[package]]
+name = "mimalloc"
+version = "0.1.52"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2d4139bb28d14ad1facf21d5eb8825051b326e172d216b39f6d31df53cc97862"
+dependencies = [
+ "libmimalloc-sys",
+]
 
 [[package]]
 name = "miniz_oxide"
@@ -1444,6 +1464,12 @@ dependencies = [
  "smallvec",
  "sqlite-wasm-rs",
 ]
+
+[[package]]
+name = "rustc-hash"
+version = "2.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ca420ddf5554e546a707e0ecb8bd311d505ee00b40982a7064b8bdc48aa59336"
 
 [[package]]
 name = "rustix"

@@ -72,7 +72,8 @@ bump() {
       "$changelog" >"$changelog.tmp" && mv "$changelog.tmp" "$changelog"
   fi
   check
-  echo "next: review CHANGELOG.md, commit \"Release v$new\", merge, then: git tag -a v$new -m v$new && git push origin v$new"
+  echo "next: review CHANGELOG.md, commit \"Release v$new\", merge into dev, then dev into main;"
+  echo "      release.yml tags v$new and publishes when it reaches main"
 }
 
 case ${1:-} in

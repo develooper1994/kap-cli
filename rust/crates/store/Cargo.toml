@@ -19,6 +19,7 @@ rusqlite = { workspace = true }
 regex = { workspace = true }
 jiff = { workspace = true }
 html-escape = { workspace = true }
+rustc-hash = "2"
 
 [dev-dependencies]
 tempfile = { workspace = true }

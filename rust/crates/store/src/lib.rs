@@ -33,6 +33,51 @@ pub const SCHEMA: &str = include_str!("../schema.sql");
 /// Optional FTS5 table.
 pub const FTS_SCHEMA: &str = include_str!("../schema_fts.sql");
 
+/// One parsed statement for [`Store::store_statements`]; the arguments of
+/// [`Store::store_statement`].
+#[derive(Debug, Clone, Copy)]
+pub struct StatementToStore<'a> {
+    pub disclosure_index: i64,
+    pub stock_code: Option<&'a str>,
+    pub year: Option<i64>,
+    pub period: Option<i64>,
+    pub parsed: &'a ParsedStatement,
+}
+
+/// Undoes what [`Store::bulk_load`] changed: checkpoint setting first, then the label index.
+/// `restore` reports errors; dropping an armed guard (a panic in the load) restores quietly.
+struct BulkLoadGuard<'a> {
+    store: &'a Store,
+    autocheckpoint: i64,
+    rebuild_label_index: bool,
+    armed: bool,
+}
+
+impl BulkLoadGuard<'_> {
+    fn restore(&self) -> Result<()> {
+        let conn = &self.store.conn;
+        let checkpoint = conn.pragma_update(None, "wal_autocheckpoint", self.autocheckpoint);
+        if self.rebuild_label_index {
+            self.store.commit()?;
+            conn.execute_batch(
+                "CREATE INDEX IF NOT EXISTS statement_lines_label ON statement_lines(label)",
+            )?;
+        }
+        checkpoint?;
+        Ok(())
+    }
+}
+
+impl Drop for BulkLoadGuard<'_> {
+    fn drop(&mut self) {
+        if self.armed {
+            // best effort while unwinding: there is no caller left to report an error to
+            let _ = self.store.conn.execute_batch("ROLLBACK");
+            let _ = self.restore();
+        }
+    }
+}
+
 /// Version of the database schema, kept in `PRAGMA user_version`.
 ///
 /// Raise it whenever [`SCHEMA`] changes a table (not only a view), add the step that brings a
@@ -294,6 +339,52 @@ impl Store {
             self.conn.execute_batch("COMMIT")?;
         }
         Ok(())
+    }
+
+    /// Run a bulk load of about `incoming` statements in `f`, doing once at the end the
+    /// work SQLite would otherwise repeat for every chunk.
+    ///
+    /// Automatic WAL checkpoints are off while `f` runs and one checkpoint follows it:
+    /// a bulk load writes the same pages again and again, and checkpointing every 1000
+    /// pages copies them into the database each time.
+    ///
+    /// When `incoming` is at least the number of statements already stored, the
+    /// `statement_lines_label` index is dropped for the load and built again afterwards:
+    /// labels arrive in no order, so keeping the index up to date costs a random B-tree
+    /// insert per line, while building it once sorts them. A smaller load into a large
+    /// database keeps the index, since rebuilding it would cost more than the inserts.
+    /// The index is built again and the checkpoint setting restored even when `f` fails or
+    /// panics, and opening a store creates the index if a crash left it missing, so queries
+    /// never stay without it. Another process that opens the database during the load also
+    /// creates it again (the schema runs on every open), which only costs speed.
+    pub fn bulk_load<T>(&self, incoming: usize, f: impl FnOnce() -> Result<T>) -> Result<T> {
+        let stored: i64 = self.conn.query_row(
+            "SELECT COALESCE(MAX(statement_id), 0) FROM statements",
+            [],
+            |r| r.get(0),
+        )?;
+        let autocheckpoint: i64 = self
+            .conn
+            .query_row("PRAGMA wal_autocheckpoint", [], |r| r.get(0))?;
+        let mut guard = BulkLoadGuard {
+            store: self,
+            autocheckpoint,
+            rebuild_label_index: i64::try_from(incoming).unwrap_or(i64::MAX) >= stored,
+            armed: true,
+        };
+        self.conn.pragma_update(None, "wal_autocheckpoint", 0)?;
+        if guard.rebuild_label_index {
+            self.conn
+                .execute_batch("DROP INDEX IF EXISTS statement_lines_label")?;
+        }
+        let result = f();
+        guard.armed = false;
+        let restored = guard.restore();
+        let value = result?;
+        restored?;
+        self.conn
+            .query_row("PRAGMA wal_checkpoint(PASSIVE)", [], |_| Ok(()))?;
+        Ok(value)
     }
 
     /// Run `f` atomically in a savepoint (nests inside an outer transaction).
@@ -797,12 +888,55 @@ impl Store {
         source: &str,
         member_oid: Option<&str>,
     ) -> Result<usize> {
+        let statement = StatementToStore {
+            disclosure_index,
+            stock_code,
+            year,
+            period,
+            parsed,
+        };
+        self.store_statements(&[statement], source, member_oid)
+    }
+
+    /// [`Store::store_statement`] for many statements in one savepoint: all are stored or none.
+    ///
+    /// Much faster than one call per statement inside an outer transaction, where every
+    /// statement's savepoint makes SQLite copy each page it touches into a statement journal.
+    /// Call it outside [`Store::begin`] so that its savepoint is the outermost one.
+    pub fn store_statements(
+        &self,
+        statements: &[StatementToStore<'_>],
+        source: &str,
+        member_oid: Option<&str>,
+    ) -> Result<usize> {
+        self.atomic(|| {
+            let mut count = 0;
+            for s in statements {
+                count += self.insert_statement(s, source, member_oid)?;
+            }
+            Ok(count)
+        })
+    }
+
+    fn insert_statement(
+        &self,
+        statement: &StatementToStore<'_>,
+        source: &str,
+        member_oid: Option<&str>,
+    ) -> Result<usize> {
+        let StatementToStore {
+            disclosure_index,
+            stock_code,
+            year,
+            period,
+            parsed,
+        } = *statement;
         let meta = &parsed.meta;
         let member_oid = match member_oid.filter(|s| !s.is_empty()) {
             Some(m) => Some(m.to_string()),
             None => self.member_for_code(stock_code)?,
         };
-        self.atomic(|| {
+        {
             self.delete_statement(disclosure_index)?;
             self.conn
                 .prepare_cached(
@@ -830,11 +964,14 @@ impl Store {
                 "INSERT INTO statement_lines(statement_id, role, kind, row_order, label, label_class, \
                  is_abstract, footnote) VALUES (?,?,?,?,?,?,?,?)",
             )?;
-            let mut column_ins =
-                self.conn.prepare_cached("INSERT OR IGNORE INTO statement_columns VALUES (?,?,?,?,?)")?;
-            let mut cell_ins =
-                self.conn.prepare_cached("INSERT OR REPLACE INTO statement_cells VALUES (?,?,?,?)")?;
-            let mut seen_columns: std::collections::HashSet<(&str, &str)> = std::collections::HashSet::new();
+            let mut column_ins = self
+                .conn
+                .prepare_cached("INSERT OR IGNORE INTO statement_columns VALUES (?,?,?,?,?)")?;
+            let mut cell_ins = self
+                .conn
+                .prepare_cached("INSERT OR REPLACE INTO statement_cells VALUES (?,?,?,?)")?;
+            let mut seen_columns: rustc_hash::FxHashSet<(&str, &str)> =
+                rustc_hash::FxHashSet::default();
             let mut count = 0;
             for row in &parsed.rows {
                 if row.values.is_empty() {
@@ -866,7 +1003,7 @@ impl Store {
                 }
             }
             Ok(count)
-        })
+        }
     }
 
     /// Remove one disclosure's statement with its lines, columns and cells.

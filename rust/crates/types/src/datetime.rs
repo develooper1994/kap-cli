@@ -246,4 +246,34 @@ mod tests {
         );
         assert_eq!(k("").as_deref(), None);
     }
+
+    #[test]
+    fn python_strptime_corners() {
+        let k = |s| kap_datetime(Some(s));
+        // several spaces between date and time (`\s+`)
+        assert_eq!(
+            k("04.12.2026   23:27:01").as_deref(),
+            Some("2026-12-04 23:27:01")
+        );
+        // %d also matches a space and one digit
+        assert_eq!(
+            k("2026.12. 4 10:00:00").as_deref(),
+            Some("2026-12-04 10:00:00")
+        );
+        // out-of-range fields leave the text as it is
+        for bad in [
+            "00.12.2026",
+            "01.13.2026",
+            "01.00.2026",
+            "04.12.2026 24:00:00",
+            "2026.12. 0 10:00:00",
+        ] {
+            assert_eq!(k(bad).as_deref(), Some(bad));
+        }
+        // month lengths
+        assert_eq!(k("31.01.2026").as_deref(), Some("2026-01-31 00:00:00"));
+        assert_eq!(k("30.04.2026").as_deref(), Some("2026-04-30 00:00:00"));
+        assert_eq!(k("31.04.2026").as_deref(), Some("31.04.2026"));
+        assert_eq!(k("31.12.2026").as_deref(), Some("2026-12-31 00:00:00"));
+    }
 }
