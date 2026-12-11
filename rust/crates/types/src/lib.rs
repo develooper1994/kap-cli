@@ -9,6 +9,22 @@ use serde::Serialize;
 mod datetime;
 pub use datetime::kap_datetime;
 
+/// Python `int(f)` for a float: the value truncated toward zero, or None where Python raises
+/// (NaN, infinity, a value outside `i64`).
+pub fn int_of_f64(f: f64) -> Option<i64> {
+    // 2^63 is exact in f64; every finite value in [-2^63, 2^63) truncates into i64.
+    const LIMIT: f64 = 9_223_372_036_854_775_808.0;
+    if !(f.is_finite() && (-LIMIT..LIMIT).contains(&f)) {
+        return None;
+    }
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the range is checked above"
+    )]
+    let n = f.trunc() as i64;
+    Some(n)
+}
+
 /// Header facts of one statement file (`kapetl_parse::parse_statement`).
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct StatementMeta {
@@ -74,3 +90,24 @@ pub struct ItemRecord {
 
 /// (group name, position, stock code, title) from the indices/sectors/markets XLSX.
 pub type GroupMember = (String, Option<i64>, String, String);
+
+#[cfg(test)]
+mod int_tests {
+    use super::int_of_f64;
+
+    #[test]
+    fn int_of_f64_is_python_int() {
+        assert_eq!(int_of_f64(2.9), Some(2));
+        assert_eq!(int_of_f64(-2.9), Some(-2));
+        assert_eq!(int_of_f64(-9_223_372_036_854_775_808.0), Some(i64::MIN));
+        for bad in [
+            f64::NAN,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            9_223_372_036_854_775_808.0,
+            1e300,
+        ] {
+            assert_eq!(int_of_f64(bad), None, "{bad}");
+        }
+    }
+}

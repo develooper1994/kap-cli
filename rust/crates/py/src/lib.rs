@@ -190,7 +190,10 @@ impl Database {
 
     /// Statement lines of a company: {"statement": heading, "rows": [...]}.
     #[pyo3(signature = (name, year=None, period=None, table="bilanço,gelir", all_rows=false, refresh=false))]
-    #[allow(clippy::too_many_arguments)]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "mirrors the Python keyword arguments one to one"
+    )]
     fn financials<'py>(
         &self,
         py: Python<'py>,
@@ -303,7 +306,10 @@ impl Database {
 
     /// Create or extend the offline database (network, resumable).
     #[pyo3(signature = (since=None, years=None, periods="tümü", funds=true, details=0, force=false, verbose=true))]
-    #[allow(clippy::too_many_arguments)]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "mirrors the Python keyword arguments one to one"
+    )]
     fn build<'py>(
         &self,
         py: Python<'py>,
@@ -322,7 +328,7 @@ impl Database {
         };
         let years: Vec<i64> = match years {
             Some(y) => names::years(y, Some(today)).map_err(|e| err(e.into()))?,
-            None => (since.year() as i64..=today.year() as i64).collect(),
+            None => (i64::from(since.year())..=i64::from(today.year())).collect(),
         };
         let periods = names::periods(periods).map_err(|e| err(e.into()))?;
         let summary = self.detached(py, true, verbose, |p| {

@@ -1,0 +1,61 @@
+name: mutants
+
+# Mutation testing: cargo-mutants changes the code (an operator, a return value, a match arm)
+# and runs the tests; a change no test notices is "missed" and points at an untested case.
+# Report only: the result is the job summary and the mutants-* artifact, never a red build.
+
+on:
+  schedule:
+    - cron: "41 4 * * 0" # weekly, Sunday
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+defaults:
+  run:
+    working-directory: rust
+
+jobs:
+  mutants:
+    name: mutants (${{ matrix.package }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [kapetl-types, kapetl-parse, kapetl-store]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-mutants
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      # exit code 2 means "some mutants missed": that is the report, not a failure
+      - run: cargo mutants -p ${{ matrix.package }} -j 2 --timeout 120 || [ $? -eq 2 ]
+      - name: summary
+        if: always()
+        run: |
+          {
+            echo "## ${{ matrix.package }}"
+            echo
+            for f in caught missed timeout unviable; do
+              echo "- $f: $(wc -l < mutants.out/$f.txt 2>/dev/null || echo 0)"
+            done
+            echo
+            echo '```'
+            cat mutants.out/missed.txt 2>/dev/null
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: mutants-${{ matrix.package }}
+          path: rust/mutants.out

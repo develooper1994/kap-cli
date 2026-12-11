@@ -38,3 +38,6 @@ form_urlencoded = "1"
 
 [dev-dependencies]
 zip = { workspace = true }
+
+[lints]
+workspace = true

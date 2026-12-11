@@ -638,7 +638,7 @@ fn dispatch(command: Command, db: &Path, store: &Store, p: &Pipeline) -> Result<
             };
             let years = match years {
                 Some(y) => names::years(&y, Some(today))?,
-                None => (since.year() as i64..=today.year() as i64).collect(),
+                None => (i64::from(since.year())..=i64::from(today.year())).collect(),
             };
             let summary = p.build(
                 since,
@@ -786,7 +786,15 @@ fn dispatch(command: Command, db: &Path, store: &Store, p: &Pipeline) -> Result<
             let months = month
                 .map(|m| names::years(&m, Some(today))) // same range syntax: 12 or 1-12
                 .transpose()?
-                .map(|ms| ms.into_iter().map(|m| (year, m as u32)).collect());
+                .map(|ms| {
+                    ms.into_iter()
+                        .map(|m| match u32::try_from(m) {
+                            Ok(m @ 1..=12) => Ok((year, m)),
+                            _ => bail!("Bad month '{m}'. Give a month such as 12 or 1-12."),
+                        })
+                        .collect::<Result<Vec<_>>>()
+                })
+                .transpose()?;
             p.ca(months)?;
         }
         Command::Fetch {
@@ -831,9 +839,8 @@ fn dispatch(command: Command, db: &Path, store: &Store, p: &Pipeline) -> Result<
                     };
                     for &y in &years {
                         for &period in &periods {
-                            if api::period_end(y as i32, period as u32)
-                                .is_some_and(|end| end > today)
-                            {
+                            let (y32, p32) = pipeline::kap_period(y, period)?;
+                            if api::period_end(y32, p32).is_some_and(|end| end > today) {
                                 continue;
                             }
                             if what == "market" {

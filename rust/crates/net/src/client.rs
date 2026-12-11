@@ -138,7 +138,10 @@ impl UreqTransport {
         // rustls with the ring provider (as with ureq 2), not ureq 3's default aws-lc-rs,
         // which builds C code (aws-lc-sys) on every wheel and release target. rustls marks
         // the ring provider deprecated only because it lacks post-quantum key exchange.
-        #[allow(deprecated)]
+        #[allow(
+            deprecated,
+            reason = "ring lacks only post-quantum key exchange; see above"
+        )]
         let provider = rustls::crypto::ring::default_provider();
         let tls = ureq::tls::TlsConfig::builder()
             .provider(ureq::tls::TlsProvider::Rustls)
@@ -333,7 +336,7 @@ impl KapClient {
         if let Some(prev) = *last {
             let elapsed = prev.elapsed();
             if elapsed < self.min_interval {
-                (self.sleeper)(self.min_interval - elapsed);
+                (self.sleeper)(self.min_interval.checked_sub(elapsed).unwrap());
             }
         }
         *last = Some(Instant::now());

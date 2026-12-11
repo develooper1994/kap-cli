@@ -3,6 +3,7 @@
 
 use std::time::Instant;
 
+#[expect(clippy::cast_precision_loss, reason = "timing output")]
 fn main() {
     let n: usize = std::env::args()
         .nth(1)

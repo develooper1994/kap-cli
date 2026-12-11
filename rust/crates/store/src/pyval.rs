@@ -51,8 +51,10 @@ pub fn py_str(v: &Value) -> String {
 /// Python `int(value)` that yields None on failure (the db.py `_int`).
 pub fn py_int(v: &Value) -> Option<i64> {
     match v {
-        Value::Bool(b) => Some(*b as i64),
-        Value::Number(n) => n.as_i64().or_else(|| n.as_f64().map(|f| f as i64)),
+        Value::Bool(b) => Some(i64::from(*b)),
+        Value::Number(n) => n
+            .as_i64()
+            .or_else(|| n.as_f64().and_then(kapetl_types::int_of_f64)),
         Value::String(s) => s.trim().parse::<i64>().ok(),
         _ => None,
     }
@@ -63,7 +65,7 @@ pub fn py_bool(v: &Value) -> Option<i64> {
     if v.is_null() {
         None
     } else {
-        Some(truthy(v) as i64)
+        Some(i64::from(truthy(v)))
     }
 }
 
@@ -74,7 +76,7 @@ impl ToSql for P<'_> {
     fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
         Ok(match self.0 {
             Value::Null => ToSqlOutput::Borrowed(ValueRef::Null),
-            Value::Bool(b) => ToSqlOutput::Borrowed(ValueRef::Integer(*b as i64)),
+            Value::Bool(b) => ToSqlOutput::Borrowed(ValueRef::Integer(i64::from(*b))),
             Value::Number(n) => match n.as_i64() {
                 Some(i) => ToSqlOutput::Borrowed(ValueRef::Integer(i)),
                 None => ToSqlOutput::Borrowed(ValueRef::Real(n.as_f64().unwrap_or(f64::NAN))),

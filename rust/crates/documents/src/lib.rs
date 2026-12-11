@@ -172,7 +172,9 @@ pub fn analyse_with(
                 // encoding; OCR is the way to read it.
                 let sparse = info.images > 0
                     && text.trim().chars().count()
-                        < MIN_CHARS_PER_PAGE * (info.pages.max(1) as usize);
+                        < MIN_CHARS_PER_PAGE.saturating_mul(
+                            usize::try_from(info.pages.max(1)).unwrap_or(usize::MAX),
+                        );
                 result.needs_ocr = (text.is_empty()
                     && (info.scanned || info.images > 0 || !info.has_text))
                     || (!text.is_empty() && sparse);

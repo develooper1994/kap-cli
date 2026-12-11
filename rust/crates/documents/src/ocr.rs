@@ -196,7 +196,12 @@ pub fn ocr_with(
         .map(|e| e.path())
         .filter(|p| {
             let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
-            name.starts_with("page") && name.ends_with(".png")
+            #[expect(
+                clippy::case_sensitive_file_extension_comparisons,
+                reason = "pdftoppm writes these names itself, in lower case"
+            )]
+            let png = name.ends_with(".png");
+            name.starts_with("page") && png
         })
         .collect();
     pages.sort();

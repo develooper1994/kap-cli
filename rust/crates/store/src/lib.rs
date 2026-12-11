@@ -406,9 +406,9 @@ impl Store {
                 }
                 let kap_type = or(&r["kapMemberType"], &default_type);
                 let kap_state = or(&r["kapMemberState"], &default_state);
-                let traded = (py_str(&r["payIslemDurumu"]) == "1") as i64;
-                let priority = (kap_state.as_str() == Some("A")) as i64 * 4
-                    + (kap_type.as_str() == Some("IGS")) as i64 * 2
+                let traded = i64::from(py_str(&r["payIslemDurumu"]) == "1");
+                let priority = i64::from(kap_state.as_str() == Some("A")) * 4
+                    + i64::from(kap_type.as_str() == Some("IGS")) * 2
                     + traded;
                 ins.execute(params![
                     P(oid),
@@ -456,8 +456,10 @@ impl Store {
                 .prepare_cached("INSERT OR REPLACE INTO sector_tree VALUES (?,?,?)")?;
             for (position, (main, sector)) in pairs.iter().enumerate() {
                 match sector {
-                    Some(s) => ins.execute(params![s, main, position as i64 + 1])?,
-                    None => ins.execute(params![main, None::<&str>, position as i64 + 1])?,
+                    Some(s) => ins.execute(params![s, main, i64::try_from(position + 1)?])?,
+                    None => {
+                        ins.execute(params![main, None::<&str>, i64::try_from(position + 1)?])?
+                    }
                 };
             }
             Ok(pairs.len())
@@ -520,7 +522,7 @@ impl Store {
             for r in rows.iter().filter(|r| truthy(&r["subjectOid"])) {
                 ins.execute(params![
                     P(&r["subjectOid"]),
-                    for_company as i64,
+                    i64::from(for_company),
                     P(&r["disclosureClass"]),
                     P(&r["subject"])
                 ])?;
@@ -781,7 +783,10 @@ impl Store {
 
     /// Replace the statement of one disclosure; returns the number of value rows stored.
     /// `is_current` is derived from the column label ("Cari Dönem" = 1, "Önceki Dönem" = 0).
-    #[allow(clippy::too_many_arguments)]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "mirrors the command's options one to one"
+    )]
     pub fn store_statement(
         &self,
         disclosure_index: i64,
@@ -842,7 +847,7 @@ impl Store {
                     row.order,
                     row.label,
                     row.label_class,
-                    row.is_abstract as i64,
+                    i64::from(row.is_abstract),
                     row.footnote
                 ])?;
                 let line_id = self.conn.last_insert_rowid();

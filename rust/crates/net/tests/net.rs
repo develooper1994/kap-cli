@@ -33,7 +33,7 @@ fn hex(s: &str) -> Vec<u8> {
 
 fn wrap(payload: &[u8]) -> Vec<u8> {
     let mut v = hex(HEADER);
-    v.extend((payload.len() as u32).to_be_bytes());
+    v.extend(u32::try_from(payload.len()).unwrap().to_be_bytes());
     v.extend(payload);
     v
 }

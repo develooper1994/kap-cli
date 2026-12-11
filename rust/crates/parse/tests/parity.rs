@@ -263,7 +263,7 @@ fn xlsx(rows: &[&[&str]]) -> Vec<u8> {
             strings.push(*text);
             parts += &format!(
                 "<c r=\"{}{}\" t=\"s\"><v>{}</v></c>",
-                (b'A' + c as u8) as char,
+                (b'A' + u8::try_from(c).unwrap()) as char,
                 r + 1,
                 strings.len() - 1
             );

@@ -12,6 +12,13 @@ Bu dosya [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) biçimini, 
 - `update disclosures` ve `backfill disclosures`: yalnızca şirket bildirim başlıklarını yükler ve JSON sonuç makbuzu üretir.
 - Sürümlü yerel durum, başarıyla tamamlanan son kapsamlı bildirim yükleme girişiminin sonucunu ve UTC zamanını gösterir.
 
+### Düzeltildi
+
+- `--year` artık 1–9999 dışındaki yılları ve `son 0` gibi boş aralıkları reddeder; önceden çok büyük bir yıl 32 bite sığdırılırken bozuluyor, `1-99999999999` gibi bir aralık milyarlarca elemanlı liste kurmaya çalışıyordu.
+- `ca --month` 1–12 dışındaki ayları reddeder (önceden KAP’a 13. ay istenebiliyordu).
+- XLSX’te ve ham değerlerde Python `int(float(x))` karşılığı `NaN`, sonsuz ve `i64` dışı değerlerde 0 ya da sınır değeri yerine hata/boş verir.
+- `serve`: negatif `limit` varsayılan değere düşer.
+
 ### Güvenlik
 
 - `serde_json` 1.0.157’ye yükseltildi (RUSTSEC-2026-0649, -0650, -0659); `serde` 1.0.229’un geri çekilen sürümü 1.0.230 ile değiştirildi.

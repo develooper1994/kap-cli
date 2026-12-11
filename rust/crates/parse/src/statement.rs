@@ -280,8 +280,8 @@ impl Parser {
                             .as_deref()
                             .filter(|s| !s.is_empty())
                             .and_then(|s| s.trim().parse::<i64>().ok())
-                            .unwrap_or(1)
-                            .clamp(1, 1 << 16) as usize;
+                            .map_or(1, |n| n.clamp(1, 1 << 16));
+                        let span = usize::try_from(span).unwrap_or(1);
                         self.hrow = Some(pos + span);
                         if cls.contains("context-header")
                             || cls.contains("taxonomy-dimensional-header-cell")

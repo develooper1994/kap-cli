@@ -102,8 +102,15 @@ pub fn cell(value: Option<&Value>) -> String {
         Some(Value::Number(n)) if n.is_i64() || n.is_u64() => n.to_string(),
         Some(Value::Number(n)) => {
             let f = n.as_f64().unwrap_or(0.0);
-            if f.abs() >= 1000.0 || f == f.trunc() {
-                group_thousands(f.round() as i64)
+            #[expect(clippy::float_cmp, reason = "exact test for a whole number")]
+            let whole = f == f.trunc();
+            if f.abs() >= 1000.0 || whole {
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    reason = "`as` saturates, as wanted for display"
+                )]
+                let n = f.round() as i64;
+                group_thousands(n)
             } else {
                 format!("{:.4}", f)
                     .trim_end_matches('0')

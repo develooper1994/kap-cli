@@ -153,7 +153,7 @@ impl<'a> Query<'a> {
             self.symbol,
             self.from,
             self.to,
-            (MAX_ROWS + 1) as i64
+            i64::try_from(MAX_ROWS + 1).unwrap_or(i64::MAX)
         ])?;
         let mut rows = Vec::new();
         while let Some(row) = result.next()? {

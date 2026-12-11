@@ -229,7 +229,9 @@ cargo test --workspace --exclude kapetl-py
 cargo clippy --workspace --all-targets -- -D warnings
 ```
 
-- CI ([ci.yml](.github/workflows/ci.yml)): biçim, clippy, rustdoc, üç işletim sisteminde testler, MSRV 1.89, Python paketi testleri, `cargo-deny` (güvenlik bildirimleri, lisanslar, kaynaklar), AddressSanitizer, Miri, altı hedefli fuzzing ([rust/fuzz](rust/fuzz)) ve kapsam ölçümü.
+- CI ([ci.yml](.github/workflows/ci.yml)): biçim, clippy, rustdoc, üç işletim sisteminde testler, MSRV 1.89, Python paketi testleri, `cargo-deny` (güvenlik bildirimleri, lisanslar, kaynaklar), `cargo-shear` (kullanılmayan bağımlılıklar), AddressSanitizer, Miri, altı hedefli fuzzing ([rust/fuzz](rust/fuzz)) ve kapsam ölçümü.
+- Clippy, varsayılanların üstüne hata yakalayan kurallar da uygular (`rust/Cargo.toml`, `[workspace.lints]`): değeri kesebilen, işaretini ya da hassasiyetini kaybettirebilen sayı dönüşümleri, ondalıklı sayı eşitliği, unutulmuş `dbg!`/`todo!`; `unsafe` kod yasak. Gerekçeli istisna kodda `#[expect(lint, reason = "...")]` ile yazılır.
+- Haftalık mutasyon testi ([mutants.yml](.github/workflows/mutants.yml), `cargo-mutants`): kodu küçük değişikliklerle bozup testlerin fark edip etmediğine bakar; fark edilmeyenler test eksiklerini gösterir. Yalnızca rapordur (iş özeti ve yapıt), derlemeyi kırmızıya çevirmez. Yerelde: `cargo install cargo-mutants && cargo mutants -p kapetl-parse`.
 - Sürüm ([release.yml](.github/workflows/release.yml)): `v*` etiketi beş hedef için ikili, Python wheel’leri ve sdist üretip GitHub sürümüne ekler; ayrıntılar aşağıdaki “Sürümleme” bölümünde.
 - Performans ölçümleri ve öğrenilenler: [PROFILING.md](PROFILING.md). Fikirler ve yol haritası: [IDEAS.md](IDEAS.md).
 

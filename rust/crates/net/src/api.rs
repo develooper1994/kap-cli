@@ -78,7 +78,7 @@ pub fn period_end(year: i32, period: u32) -> Option<Date> {
         return None;
     }
     let year = i16::try_from(year).ok()?;
-    let month = 3 * period as i8;
+    let month = 3 * i8::try_from(period).ok()?;
     Some(Date::new(year, month, 1).ok()?.last_of_month())
 }
 
