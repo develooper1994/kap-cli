@@ -232,6 +232,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 - CI ([ci.yml](.github/workflows/ci.yml)): biçim, clippy, rustdoc, üç işletim sisteminde testler, MSRV 1.89, Python paketi testleri, `cargo-deny` (güvenlik bildirimleri, lisanslar, kaynaklar), `cargo-shear` (kullanılmayan bağımlılıklar), AddressSanitizer, Miri, altı hedefli fuzzing ([rust/fuzz](rust/fuzz)) ve kapsam ölçümü.
 - Clippy, varsayılanların üstüne hata yakalayan kurallar da uygular (`rust/Cargo.toml`, `[workspace.lints]`): değeri kesebilen, işaretini ya da hassasiyetini kaybettirebilen sayı dönüşümleri, ondalıklı sayı eşitliği, unutulmuş `dbg!`/`todo!`; `unsafe` kod yasak. Gerekçeli istisna kodda `#[expect(lint, reason = "...")]` ile yazılır.
 - Haftalık mutasyon testi ([mutants.yml](.github/workflows/mutants.yml), `cargo-mutants`): kodu küçük değişikliklerle bozup testlerin fark edip etmediğine bakar; fark edilmeyenler test eksiklerini gösterir. Yalnızca rapordur (iş özeti ve yapıt), derlemeyi kırmızıya çevirmez. Yerelde: `cargo install cargo-mutants && cargo mutants -p kapetl-parse`.
+- Dallar: geliştirme `dev` dalında toplanır; özellik dalları ondan açılır ve PR ile `dev`’e squash ile birleşir. `main` yalnızca yayımlanan durumu taşır: sürüm zamanı `dev` → `main` PR’ı **merge commit** ile (squash değil, yoksa iki dalın geçmişi ayrışır) birleştirilir ve etiket `main`’den atılır. Acil yama `main`’e gider ve hemen `dev`’e geri birleştirilir. CI her PR’da ve iki dala her push’ta çalışır.
 - Sürüm ([release.yml](.github/workflows/release.yml)): `v*` etiketi beş hedef için ikili, Python wheel’leri ve sdist üretip GitHub sürümüne ekler; ayrıntılar aşağıdaki “Sürümleme” bölümünde.
 - Performans ölçümleri ve öğrenilenler: [PROFILING.md](PROFILING.md). Fikirler ve yol haritası: [IDEAS.md](IDEAS.md).
 
@@ -241,8 +242,8 @@ Sürüm numaraları [Anlamsal Sürümleme](https://semver.org/lang/tr/) (`MAJOR.
 
 Yeni sürüm:
 
-1. `scripts/version.sh bump 0.3.0`: sürümü, yol bağımlılıklarını ve `Cargo.lock`’u günceller, `[Unreleased]` bölümünü `[0.3.0] - tarih` yapar.
-2. CHANGELOG’u gözden geçirip “Release v0.3.0” başlıklı bir PR açın; CI `scripts/version.sh check` ile tutarlılığı denetler.
+1. `dev` üzerinde `scripts/version.sh bump 0.3.0`: sürümü, yol bağımlılıklarını ve `Cargo.lock`’u günceller, `[Unreleased]` bölümünü `[0.3.0] - tarih` yapar. Bunu `dev`’e bir PR ile birleştirin.
+2. `dev` → `main` için “Release v0.3.0” başlıklı bir PR açın; CI `scripts/version.sh check` ile tutarlılığı denetler. Merge commit ile birleştirin.
 3. Birleştirdikten sonra `main` üzerinde `git tag -a v0.3.0 -m v0.3.0 && git push origin v0.3.0`.
 
 1.0’a giden aşamalar, her birinin işleri ve çıkış koşulları [ROADMAP.md](ROADMAP.md) dosyasındadır: v0.2.0 ilk yayın, v0.3.0 arayüz gözden geçirmesi (son kırıcı değişiklikler), v0.4.0 sağlamlık ve belgeler, ardından v1.0.0-rc.1 ve v1.0.0. 1.0’dan sonra kırıcı değişiklik 2.0 demektir.

@@ -8,12 +8,12 @@ Kullanıcı “v1.0.0 olması için ne gerekiyorsa tamamla” dedi. Plan ve duru
 
 ## Kurallar (kullanıcının ve deponun)
 
-- Yalnızca `claude/ecstatic-cray-g8t829` dalında çalış, oraya push et; PR aç, CI yeşil olunca squash ile birleştir (kullanıcı “kalan işlerin tamamını sen yap” dedi).
+- Yalnızca `claude/ecstatic-cray-g8t829` dalında çalış, oraya push et; PR’ı **`dev`** dalına aç, CI yeşil olunca squash ile birleştir (kullanıcı “kalan işlerin tamamını sen yap” dedi). `main` yalnızca sürümlerde `dev` → `main` PR’ı ile (merge commit) değişir; bunu kullanıcı istemeden yapma (README, “Geliştirme”).
 - Commit mesajlarının sonuna kullanıcının istediği `Co-Authored-By` ve `Claude-Session` satırlarını ekle (önceki commit’lere bak).
 - `-D warnings` korunur, testler devre dışı bırakılmaz. CI çevrimdışıdır; kap.org.tr’ye saldırı benzeri istek (SQL enjeksiyonu kalıbı, tarayıcı/scanner User-Agent) gönderme. KAP’a istek atan tek iş akışı `site-watch.yml`.
 - Fon fiyatları bu deponun değil kardeş proje tefas-cli’nin konusu.
 - Ortamın vekil sunucusu etiket gönderimini ve dal silmeyi engelliyor (403): etiketleri kullanıcı gönderir, komutu ona yaz.
-- Uzak dalda eski, squash ile birleşmiş commit’ler kalabilir; push reddedilirse `git fetch origin claude/ecstatic-cray-g8t829 && git merge --no-edit -X ours FETCH_HEAD` (içerik zaten main’de), force-push yok.
+- Uzak dalda eski, squash ile birleşmiş commit’ler kalabilir; push reddedilirse `git fetch origin claude/ecstatic-cray-g8t829 && git merge --no-edit -X ours FETCH_HEAD` (içerik zaten `dev`’de), force-push yok.
 
 ## Durum (11 Aralık 2026 itibarıyla)
 
@@ -39,7 +39,7 @@ Kalanlar (ROADMAP Aşama 2–3):
 - Kullanıcı onayıyla bir kez sıfırdan `kapetl build` ölçümü (`--interval 1`), sonuçları PROFILING.md’ye.
 - Etiket beklemesi kalkınca: v0.4.0, sonra `1.0.0-rc.1`, iki hafta, `1.0.0`.
 
-Bu dal her PR’dan önce main ile birleştirilmeli (`git merge origin/main`); main’de başka PR’lar birleşiyor ve eski dal içeriği onları geri alabilir. PR açmadan önce `git diff --stat origin/main` yalnızca bu işin dosyalarını göstermeli.
+Bu dal her PR’dan önce `dev` ile birleştirilmeli (`git merge origin/dev`); `dev`’e başka PR’lar da birleşiyor ve eski dal içeriği onları geri alabilir. PR açmadan önce `git diff --stat origin/dev` yalnızca bu işin dosyalarını göstermeli.
 
 ## Yerel denetimler
 
