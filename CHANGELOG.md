@@ -12,6 +12,10 @@ Bu dosya [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) biçimini, 
 - `update disclosures` ve `backfill disclosures`: yalnızca şirket bildirim başlıklarını yükler ve JSON sonuç makbuzu üretir.
 - Sürümlü yerel durum, başarıyla tamamlanan son kapsamlı bildirim yükleme girişiminin sonucunu ve UTC zamanını gösterir.
 
+### Güvenlik
+
+- `serde_json` 1.0.157’ye yükseltildi (RUSTSEC-2026-0649, -0650, -0659); `serde` 1.0.229’un geri çekilen sürümü 1.0.230 ile değiştirildi.
+
 ## [0.3.0] - 2026-12-06
 
 ### Değişti
